@@ -600,7 +600,7 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 /* Routenleiste "Von ⇄ Nach" ueber den Tafeln (nb_render_route, initRoute). Ohne JavaScript
    verborgen, dann stehen beide Tafeln des Vorgabe-Bahnhofs da. */
 .route { display: none; }
-.js .route { display: flex; align-items: stretch; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface-2); flex: 1 1 100%; }
+.js .route { display: flex; align-items: stretch; gap: 4px; flex: 1 1 100%; }
 /* Die Leiste steht im Kopf des Abschnitts: auf dem Handy in eigener Zeile darunter, auf dem
    Desktop kompakt rechts neben der Ueberschrift (wie frueher das Dropdown) */
 .section--route .section__head { row-gap: 10px; align-items: center; }
@@ -619,7 +619,7 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .route__feld:focus-visible, .route__tausch:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
 .route__feld[aria-expanded="true"] { outline: 2px solid var(--series); outline-offset: -2px; }
 .route__tausch { flex: 0 0 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
-.route__tausch:hover { color: var(--ink); background: var(--surface); }
+.route__tausch:hover { color: var(--ink); background: var(--surface-2); }
 .route__tausch svg { width: 20px; height: 20px; transition: transform 0.2s; }
 .route__tausch.is-gedreht svg { transform: rotate(180deg); }
 @media (min-width: 761px) {
