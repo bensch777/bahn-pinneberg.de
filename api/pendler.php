@@ -7,7 +7,7 @@
  *
  * URL: /api/pendler
  *   GET   laufende, freigegebene Meldungen:
- *         {"ok":true,"an":true,"meldungen":[{"id","thema","bhf","bhf_name","zug","text",
+ *         {"ok":true,"an":true,"meldungen":[{"id","thema","bhf","bhf_name","zug","zug_text","text",
  *          "zeit","bis","stimmt"}]}
  *   POST  aktion=schreiben: thema, bhf, zug (optional), text, geheim (Zufallswert des
  *         Browsers, erlaubt spaeter das Loeschen), website (Honeypot)
@@ -47,12 +47,6 @@ if (!function_exists('nb_feedback_kennung')) {
     }
     require_once __DIR__ . '/feedback.php';
 }
-if (!function_exists('nb_cm_bekannte_zuege')) {
-    if (!defined('NORDBAHN_COMMUNITY_LIB')) {
-        define('NORDBAHN_COMMUNITY_LIB', true);
-    }
-    require_once __DIR__ . '/community.php';
-}
 
 /** Themen: Wortlaut und Laufzeit in Minuten. */
 const NB_PD_THEMEN = [
@@ -64,6 +58,8 @@ const NB_PD_THEMEN = [
 /** Orte: die zwoelf Heimatbahnhoefe und die drei Hamburger Bahnhoefe. */
 const NB_PD_HAMBURG = ['AH' => 'Hamburg Hbf', 'ADF' => 'Dammtor', 'AA' => 'Altona'];
 const NB_PD_MIN          = 10;
+const NB_PD_FRISCH       = 600;           // so alt darf ein Stand sein, der einen Zug als "unterwegs" belegt
+const NB_PD_VORLAUF      = 20;            // Minuten vor der Planabfahrt, ab denen ein Zug waehlbar ist
 const NB_PD_MAX          = 200;
 const NB_PD_MAX_LAUFZEIT = 24 * 3600;     // auch mit "Stimmt noch" nie laenger
 const NB_PD_AUFBEWAHREN  = 7 * 86400;     // dann ist auch der Text weg
@@ -108,6 +104,57 @@ function nb_pd_orte()
     }
 
     return $orte;
+}
+
+/**
+ * Zuege, an die sich gerade eine Meldung haengen laesst, als Zugnummer => Name
+ * ("RB61 → Hamburg Hbf"): Zuege der Live-Karte (unterwegs oder in den naechsten 20
+ * Minuten irgendwo ab) und Zeilen frischer Tafeln, die laut Plan in hoechstens
+ * NB_PD_VORLAUF Minuten abfahren oder schon weg sind. Der Dialog bietet dieselben
+ * Zuege aus api/karte zur Auswahl an.
+ */
+function nb_pd_bekannte_zuege($now, $dir = null)
+{
+    $dir = $dir ?? NORDBAHN_CACHE_DIR;
+    $zuege = [];
+    $frisch = function ($d) use ($now) {
+        return is_array($d) && isset($d['fetched_at']) && $now - strtotime($d['fetched_at']) <= NB_PD_FRISCH;
+    };
+    $name = function ($linie, $ziel) {
+        $linie = trim((string) $linie);
+        $ziel = trim((string) $ziel);
+
+        return $linie !== '' && $ziel !== '' ? $linie . ' → ' . $ziel : ($linie !== '' ? $linie : '');
+    };
+    $karte = nordbahn_read_json($dir . '/karte.json');
+    if ($frisch($karte)) {
+        foreach ($karte['zuege'] ?? [] as $z) {
+            if (!empty($z['zug'])) {
+                $zuege[(string) $z['zug']] = $name($z['linie'] ?? '', $z['nach'] ?? '');
+            }
+        }
+    }
+    foreach (glob($dir . '/abfahrten-*.json') ?: [] as $f) {
+        $tafel = nordbahn_read_json($f);
+        if (!$frisch($tafel)) {
+            continue;
+        }
+        foreach ($tafel['richtungen'] ?? [] as $zeilen) {
+            foreach ((array) $zeilen as $z) {
+                if (empty($z['zug']) || !empty($z['ausfall'])) {
+                    continue;
+                }
+                // Planzeit: wer bei Verspaetung schon am Bahnsteig steht, soll melden koennen
+                $t = strtotime((string) ($z['zeit'] ?? ''));
+                $nr = (string) $z['zug'];
+                if ($t !== false && $t - $now <= NB_PD_VORLAUF * 60 && empty($zuege[$nr])) {
+                    $zuege[$nr] = $name($z['linie'] ?? '', $z['ziel'] ?? '');
+                }
+            }
+        }
+    }
+
+    return $zuege;
 }
 
 /** Webhook der KI-Pruefung, leer wenn nicht eingerichtet. */
@@ -217,7 +264,7 @@ function nb_pd_regeln($text)
 
 /**
  * Prueft eine Schreib-Anfrage (Herkunft, Felder, Regeln). Ergebnis wie bei den
- * Fahrgastmeldungen: ['code', 'status', 'grund'?, 'daten'?].
+ * Feedback: ['code', 'status', 'grund'?, 'daten'?].
  */
 function nb_pd_pruefen_schreiben(array $post, array $server, $siteUrl, array $bekannt)
 {
@@ -237,8 +284,11 @@ function nb_pd_pruefen_schreiben(array $post, array $server, $siteUrl, array $be
     }
     // Eine Zugnummer nur, wenn der Zug gerade faehrt oder gleich abfaehrt; sonst ohne Zug
     $zug = preg_replace('/\D/', '', (string) ($post['zug'] ?? ''));
+    $zugText = '';
     if ($zug === '' || strlen($zug) > 6 || !isset($bekannt[$zug])) {
         $zug = null;
+    } elseif (is_string($bekannt[$zug])) {
+        $zugText = $bekannt[$zug];
     }
     $text = nb_pd_bereinigen($post['text'] ?? '');
     $grund = nb_pd_regeln($text);
@@ -246,7 +296,7 @@ function nb_pd_pruefen_schreiben(array $post, array $server, $siteUrl, array $be
         return ['code' => 422, 'status' => 'abgelehnt', 'grund' => $grund];
     }
 
-    return ['code' => 200, 'status' => 'ok', 'daten' => ['thema' => $thema, 'bhf' => $bhf, 'zug' => $zug, 'text' => $text, 'geheim' => $geheim]];
+    return ['code' => 200, 'status' => 'ok', 'daten' => ['thema' => $thema, 'bhf' => $bhf, 'zug' => $zug, 'zug_text' => $zugText, 'text' => $text, 'geheim' => $geheim]];
 }
 
 /** Gleicher Text (normalisiert) in den letzten NB_PD_DOPPELT Sekunden, egal von wem? */
@@ -378,6 +428,7 @@ function nb_pd_anlegen(array $daten, array $m, $kennung, $ipKennung, $status, $n
         'thema'   => $m['thema'],
         'bhf'     => $m['bhf'],
         'zug'     => $m['zug'],
+        'zug_text' => $m['zug_text'] ?? '',
         'text'    => $m['text'],
         'ts'      => $now,
         'bis'     => $now + NB_PD_THEMEN[$m['thema']]['minuten'] * 60,
@@ -516,6 +567,7 @@ function nb_pd_oeffentlich(array $daten, $now)
             'bhf'      => $m['bhf'],
             'bhf_name' => $orte[$m['bhf']] ?? $m['bhf'],
             'zug'      => $m['zug'],
+            'zug_text' => (string) ($m['zug_text'] ?? ''),
             'text'     => $m['text'],
             'zeit'     => nb_pd_iso($m['ts']),
             'bis'      => nb_pd_iso($m['bis']),
@@ -572,7 +624,7 @@ function nb_pd_discord_nachricht(array $m, $anlass, $siteUrl, $token = null)
         ['name' => 'Bahnhof', 'value' => $orte[$m['bhf']] ?? $m['bhf'], 'inline' => true],
     ];
     if (!empty($m['zug'])) {
-        $felder[] = ['name' => 'Zug', 'value' => (string) $m['zug'], 'inline' => true];
+        $felder[] = ['name' => 'Zug', 'value' => trim($m['zug'] . ' ' . ($m['zug_text'] ?? '')), 'inline' => true];
     }
     $sig = nb_pd_signatur($m['id'], $token);
     if ($sig !== '') {
@@ -732,7 +784,7 @@ if ($aktion !== 'schreiben') {
 }
 
 // Schreiben
-$p = nb_pd_pruefen_schreiben($_POST, $_SERVER, $site, nb_cm_bekannte_zuege($now));
+$p = nb_pd_pruefen_schreiben($_POST, $_SERVER, $site, nb_pd_bekannte_zuege($now));
 if ($p['status'] === 'honeypot') {
     nb_pd_antwort(200, ['ok' => true, 'status' => 'wartet', 'meldungen' => []]); // sieht fuer den Bot wie Erfolg aus
     exit;

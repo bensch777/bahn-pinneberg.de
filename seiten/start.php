@@ -92,7 +92,7 @@ $ogImage = SITE_URL . '/assets/og/' . nb_overall_level($ogCards) . '.png';
 
 // Versionsstempel an Script und Stylesheet, damit Browser nach einem Deploy nicht
 // mit altem JavaScript gegen die neue API laufen.
-$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/js/dashboard.js'), (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/community.js'), (int) @filemtime(__DIR__ . '/../assets/js/pendler.js'));
+$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/js/dashboard.js'), (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/pendler.js'));
 
 $stoerungSatz = $aktiv > 0
     ? $aktiv . ' aktive Störung' . ($aktiv === 1 ? '' : 'en') . ' auf der Nordbahn-Strecke Hamburg – Elmshorn – Itzehoe/Wrist.'
@@ -314,7 +314,6 @@ $jsonLd = [
 <?php $current = 'lage'; require __DIR__ . '/../inc/footer.php'; ?>
 
 <script id="nordbahn-data" type="application/json"><?= $json ?></script>
-<script src="<?= $root ?>assets/js/community.js?v=<?= $assetVersion ?>" defer></script>
 <?php if (nordbahn_pendler_an()): ?>
 <script src="<?= $root ?>assets/js/pendler.js?v=<?= $assetVersion ?>" defer></script>
 <?php endif; ?>

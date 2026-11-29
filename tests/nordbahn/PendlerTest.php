@@ -201,3 +201,29 @@ function test_pendler_in_lage_md()
     t_assert(strpos($md, 'Lage unterwegs: Durchsage: alle Züge') !== false, 'ohne Bahnhof ohne Ortsangabe');
     @unlink(nb_pd_datei());
 }
+
+function test_pendler_bekannte_zuege()
+{
+    $now = nb_ts(T_NOW);
+    $dir = NORDBAHN_CACHE_DIR . '/pendler-zuege-' . getmypid();
+    @mkdir($dir, 0775, true);
+    $iso = function ($s) use ($now) { return (new DateTime('@' . ($now + $s)))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('c'); };
+    nordbahn_write_json($dir . '/karte.json', ['ok' => true, 'fetched_at' => $iso(-60), 'zuege' => [['zug' => '81234', 'linie' => 'RB61', 'nach' => 'Hamburg Hbf'], ['zug' => '']]]);
+    nordbahn_write_json($dir . '/abfahrten-APD.json', ['ok' => true, 'fetched_at' => $iso(-30), 'richtungen' => [
+        'hin'   => [['zug' => '20001', 'linie' => 'RB71', 'ziel' => 'Hamburg Hbf', 'zeit' => $iso(5 * 60), 'ist' => null], ['zug' => '20003', 'zeit' => $iso(50 * 60)]],
+        'rueck' => [['zug' => '20002', 'linie' => 'RB61', 'ziel' => 'Itzehoe', 'zeit' => $iso(10 * 60), 'ist' => $iso(40 * 60)], ['zug' => '20004', 'zeit' => $iso(60), 'ausfall' => true]],
+    ]]);
+    nordbahn_write_json($dir . '/abfahrten-AEL.json', ['ok' => true, 'fetched_at' => $iso(-3600), 'richtungen' => ['hin' => [['zug' => '20005', 'zeit' => $iso(60)]]]]);
+    $z = nb_pd_bekannte_zuege($now, $dir);
+    ksort($z, SORT_STRING);
+    t_eq(['20001' => 'RB71 → Hamburg Hbf', '20002' => 'RB61 → Itzehoe', '81234' => 'RB61 → Hamburg Hbf'], array_combine(array_map('strval', array_keys($z)), array_values($z)), 'Karte und Tafel laut Plan bald ab (auch verspaetet), mit Namen; nicht: spaet, Ausfall, alte Tafel');
+    foreach (glob($dir . '/*.json') as $f) {
+        unlink($f);
+    }
+    rmdir($dir);
+
+    $site = 'https://test.local';
+    $post = ['aktion' => 'schreiben', 'thema' => 'lage', 'bhf' => 'STRECKE', 'zug' => '81234', 'text' => 'Zug steht vor Tornesch, Durchsage sagt 10 Min.'];
+    $p = nb_pd_pruefen_schreiben($post, t_feedback_server(), $site, ['81234' => 'RB61 → Hamburg Hbf']);
+    t_eq(['81234', 'RB61 → Hamburg Hbf'], [$p['daten']['zug'], $p['daten']['zug_text']], 'Zugname kommt vom Server, nicht aus der Anfrage');
+}

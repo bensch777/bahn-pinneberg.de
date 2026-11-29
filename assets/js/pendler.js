@@ -6,7 +6,11 @@
  *
  * Seiten melden sich mit nbPendler.start(root, { heimat: fn }) an und hoeren mit
  * nbPendler.beiAenderung(fn) auf neue Daten. Bausteine: liste(container, optionen),
- * zugBlock(zug, erlaubt, vorgabe), zeilenSymbol(zug), schreiben(vorgabe), einladen(an).
+ * zugBlock(zug), zeilenSymbol(zug), schreiben(vorgabe), einladen(an).
+ *
+ * Im Dialog laesst sich optional ein Zug waehlen, der gerade unterwegs ist oder gleich
+ * abfaehrt. Die Liste kommt beim Oeffnen aus api/karte (dieselben Zuege, die
+ * api/pendler als bekannt annimmt).
  *
  * Im Browser bleibt (localStorage nordbahn.pendler, nach 24 Stunden verworfen), welche
  * Meldungen man selbst geschrieben hat (mit dem Zufallsgeheimnis zum Loeschen) und wie
@@ -219,6 +223,8 @@
 
 	/** " · Bahnhof" fuer Ueberschriften, leer bei Meldungen ohne Bahnhof. */
 	function ortZusatz(m) { return m.bhf === 'STRECKE' ? '' : ' · ' + m.bhf_name; }
+	/** " · RB61 → Hamburg Hbf" fuer Meldungen mit Zug (in der Liste, nicht in der Fahrt selbst). */
+	function zugZusatz(m) { return m.zug ? ' · ' + (m.zug_text || 'Zug ' + m.zug) : ''; }
 
 	/** Eine Meldung als Eintrag der Liste (gleiches Raster wie die anderen Meldungen). */
 	function eintrag(m) {
@@ -228,7 +234,7 @@
 				el('p', { class: 'feed__kicker feed__kicker--pendler', text: 'Pendlermeldung · ungeprüft' }),
 				el('p', { class: 'feed__title' }, [
 					el('span', { class: 'pd__symbol', 'aria-hidden': 'true', text: themaSymbol(m) }),
-					themaText(m) + ortZusatz(m)
+					themaText(m) + ortZusatz(m) + zugZusatz(m)
 				]),
 				el('p', { class: 'pd__text', text: m.text }),
 				// Auf dem Handy faellt die Zeitspalte weg, die Zeit steht dann vor den Knoepfen
@@ -292,14 +298,11 @@
 		]);
 	}
 
-	/**
-	 * Block fuer die aufgeklappte Fahrt: Meldungen zum Zug und, wenn gerade gemeldet werden
-	 * darf, "Mehr erzählen". vorgabe: { bhf, zugText } fuer den Dialog. null, wenn nichts da ist.
-	 */
-	function zugBlock(zug, erlaubt, vorgabe) {
+	/** Block fuer die aufgeklappte Fahrt: was andere zu diesem Zug gemeldet haben, null ohne Meldung. */
+	function zugBlock(zug) {
 		if (!state.an || !zug) return null;
 		var liste = fuerZug(zug);
-		if (!liste.length && !erlaubt) return null;
+		if (!liste.length) return null;
 		var box = el('div', { class: 'pd-zug' });
 		liste.forEach(function (m) {
 			box.appendChild(el('div', { class: 'pd-zug__meldung' }, [
@@ -313,15 +316,6 @@
 			]));
 			box.lastChild.insertBefore(el('p', { class: 'feed__kicker feed__kicker--pendler', text: 'Pendlermeldung · ungeprüft' }), box.lastChild.firstChild);
 		});
-		if (erlaubt) {
-			var b = el('button', { type: 'button', class: 'pd-zug__neu', text: liste.length ? '+ Noch etwas melden' : '+ Mehr erzählen, z. B. eine Durchsage' });
-			b.addEventListener('click', function (ev) {
-				ev.preventDefault();
-				ev.stopPropagation();
-				schreiben({ bhf: (vorgabe && vorgabe.bhf) || '', zug: zug, zugText: vorgabe && vorgabe.zugText, thema: 'lage' });
-			});
-			box.appendChild(b);
-		}
 		return box;
 	}
 
@@ -337,7 +331,7 @@
 			themen.appendChild(input);
 			themen.appendChild(el('label', { for: 'pd-thema-' + t.id, class: 'pd-themen__chip' }, [el('span', { 'aria-hidden': 'true', text: t.symbol + ' ' }), t.text]));
 		});
-		var zugZeile = el('label', { class: 'pd-form__zug', for: 'pd-zug' }, [el('input', { type: 'checkbox', id: 'pd-zug', name: 'mit_zug', checked: true }), el('span', { class: 'pd-form__zugtext' })]);
+		var zugWahl = el('select', { id: 'pd-zug', name: 'zug', class: 'pd-form__zugwahl' });
 		var text = el('textarea', { id: 'pd-text', name: 'text', maxlength: String(MAX_TEXT), rows: '3', required: true });
 		var zaehler = el('span', { class: 'pd-form__zaehler', 'aria-live': 'polite', text: '0/' + MAX_TEXT });
 		var senden = el('button', { type: 'submit', class: 'feedback-form__submit', text: 'Veröffentlichen' });
@@ -351,7 +345,8 @@
 			el('div', { class: 'feedback-form__hp', 'aria-hidden': 'true' }, [el('label', { for: 'pd-website', text: 'Website' }), el('input', { type: 'text', id: 'pd-website', name: 'website', tabindex: '-1', autocomplete: 'off' })]),
 			el('p', { class: 'pd-form__label', id: 'pd-thema-label', text: 'Thema' }),
 			themen,
-			zugZeile,
+			el('div', { class: 'pd-form__textkopf' }, [el('label', { for: 'pd-zug', class: 'pd-form__label', text: 'Zug' }), el('span', { class: 'pd-form__optional', text: 'optional' })]),
+			zugWahl,
 			el('div', { class: 'pd-form__textkopf' }, [el('label', { for: 'pd-text', text: 'Was ist los?' }), zaehler]),
 			text,
 			senden,
@@ -392,7 +387,7 @@
 			var felder = {
 				aktion: 'schreiben', thema: thema.value, bhf: 'STRECKE', text: text.value.trim(), geheim: g,
 				website: form.querySelector('[name="website"]').value,
-				zug: dlg.zug && form.querySelector('#pd-zug').checked ? dlg.zug : null
+				zug: zugWahl.value || null
 			};
 			senden.disabled = true;
 			senden.textContent = 'Wird geprüft …';
@@ -416,18 +411,67 @@
 			}).catch(function () { setStatus(STATUS.fehler, false); })
 				.then(function () { senden.disabled = false; senden.textContent = 'Veröffentlichen'; });
 		});
-		return { dialog: dialog, form: form, text: text, zugZeile: zugZeile, status: status, platzhalter: platzhalter, zug: null };
+		return { dialog: dialog, form: form, text: text, zugWahl: zugWahl, status: status, platzhalter: platzhalter };
 	}
 
-	/** Oeffnet den Dialog. vorgabe: { thema, bhf, zug, zugText } */
+	/* ---------- Zugauswahl im Dialog ---------- */
+
+	var RICHTUNG = { hamburg: 'Richtung Hamburg', nord: 'Richtung Norden' };
+
+	/** "RB61 → Hamburg Hbf · in Elmshorn (+4)" fuer die Auswahlliste. */
+	function zugBeschriftung(z) {
+		var l = z.lage || {};
+		var wo = '';
+		if (z.status === 'wartet' && l.bei) wo = 'ab ' + l.bei.name + (l.bei.ab ? ' ' + uhr(l.bei.ab) : '');
+		else if (z.status === 'halt' && l.bei) wo = 'in ' + l.bei.name;
+		else if (l.von && l.nach) wo = 'zw. ' + l.von.name + ' und ' + l.nach.name;
+		return (z.linie || 'Zug') + ' → ' + (z.nach || '?') + (wo ? ' · ' + wo : '') + (z.verspaetung >= 3 ? ' (+' + z.verspaetung + ')' : '');
+	}
+
+	/** Fuellt die Auswahl mit den Zuegen von api/karte; gewaehlt bleibt, was vorher gewaehlt war. */
+	function zugWahlFuellen(sel, zuege, gewaehlt) {
+		while (sel.firstChild) sel.removeChild(sel.firstChild);
+		sel.appendChild(el('option', { value: '', text: 'Kein bestimmter Zug' }));
+		var gruppen = {};
+		zuege.filter(function (z) { return z && z.zug && z.status !== 'ziel'; })
+			.sort(function (a, b) { return String(a.ende || '').localeCompare(String(b.ende || '')); })
+			.forEach(function (z) {
+				var r = RICHTUNG[z.richtung] ? z.richtung : 'nord';
+				if (!gruppen[r]) gruppen[r] = el('optgroup', { label: RICHTUNG[r] });
+				gruppen[r].appendChild(el('option', { value: String(z.zug), text: zugBeschriftung(z) }));
+			});
+		['hamburg', 'nord'].forEach(function (r) { if (gruppen[r]) sel.appendChild(gruppen[r]); });
+		if (gewaehlt && !sel.querySelector('option[value="' + String(gewaehlt).replace(/\D/g, '') + '"]')) {
+			sel.appendChild(el('option', { value: String(gewaehlt), text: 'Zug ' + gewaehlt }));
+		}
+		sel.value = gewaehlt ? String(gewaehlt) : '';
+		sel.disabled = false;
+	}
+
+	function zugeLaden(sel, gewaehlt) {
+		while (sel.firstChild) sel.removeChild(sel.firstChild);
+		sel.appendChild(el('option', { value: '', text: 'Züge werden geladen …' }));
+		if (!window.fetch) { zugWahlFuellen(sel, [], gewaehlt); return; }
+		var url = (state.root || './') + 'api/karte';
+		var ctrl = window.AbortController ? new AbortController() : null;
+		var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+		fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: ctrl ? ctrl.signal : undefined })
+			.then(function (r) { return r.ok ? r.json() : null; })
+			.catch(function () { return null; })
+			.then(function (d) {
+				clearTimeout(timer);
+				// Hat jemand in der Zwischenzeit schon gewaehlt, nichts umwerfen
+				var jetzt = sel.value || gewaehlt;
+				zugWahlFuellen(sel, d && Array.isArray(d.zuege) ? d.zuege : [], jetzt);
+			});
+	}
+
+	/** Oeffnet den Dialog. vorgabe: { thema, bhf, zug } */
 	function schreiben(vorgabe) {
 		if (!state.url) return;
 		vorgabe = vorgabe || {};
 		if (!dlg) dlg = dialogBauen();
-		dlg.zug = vorgabe.zug || null;
-		dlg.zugZeile.hidden = !dlg.zug;
-		dlg.zugZeile.querySelector('input').checked = true;
-		dlg.zugZeile.querySelector('.pd-form__zugtext').textContent = 'Gilt für den Zug ' + (vorgabe.zugText || dlg.zug);
+		zugeLaden(dlg.zugWahl, vorgabe.zug || '');
 		Array.prototype.forEach.call(dlg.form.querySelectorAll('input[name="thema"]'), function (r) { r.checked = r.value === vorgabe.thema; });
 		dlg.platzhalter();
 		dlg.status.textContent = '';

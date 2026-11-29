@@ -688,23 +688,6 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 	.lauf__halt { grid-template-columns: 104px 14px 1fr auto; gap: 0 8px; font-size: 13px; }
 	.lauf__zeit { padding-left: 18px; }
 }
-/* Fahrgastmeldungen (community.js): Hinweis in der Zeile, Block in der aufgeklappten Fahrt und im Karten-Popup */
-.cm-hinweis {
-	display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1.5;
-	background: var(--status-warn-bg); color: var(--warn-text);
-}
-.cm-hinweis__symbol { margin-right: 5px; font-size: 11px; }
-.cm-hinweis__kurz { display: none; }
-@media (max-width: 560px) {
-	.dep__cm .cm-hinweis { white-space: nowrap; }
-	.dep__cm .cm-hinweis__lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-	.dep__cm .cm-hinweis__kurz { display: inline; }
-}
-.cm-hinweis--steht { background: var(--status-crit-bg); color: var(--critical-text); }
-.dep__dest small.dep__cm { margin: 3px 0 1px; }
-.zugliste__lage .cm-hinweis { margin-left: 6px; vertical-align: 1px; }
-.cm { margin: 10px 0 0; padding: 10px 12px 8px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
-.dep-lauf .cm { margin-left: 20px; }
 /* Puenktlichkeit je Fahrt in der aufgeklappten Fahrt (api/zugfahrt). Farben wie die Statistik:
    puenktlich tritt grau zurueck, Verspaetung und Ausfall tragen die Farbe. */
 .pk { margin: 10px 0 0 20px; padding: 14px 14px 12px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
@@ -744,47 +727,6 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .pk__fuss { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .pk__fuss a { color: var(--series); font-weight: 600; text-decoration: none; }
 .pk__fuss a:hover { text-decoration: underline; }
-.cm p { margin: 0; }
-.cm__aktiv { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
-.cm__meldung {
-	display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 10px; border-radius: 8px;
-	background: var(--status-warn-bg); color: var(--ink); font-variant-numeric: tabular-nums;
-}
-.cm__meldung strong { color: var(--warn-text); }
-.cm__meldung--steht { background: var(--status-crit-bg); }
-.cm__meldung--steht strong { color: var(--critical-text); }
-.cm__nein {
-	margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
-	font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap;
-}
-.cm__nein:hover { color: var(--ink); border-color: var(--axis); }
-.cm__kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.cm__frage { flex: 1; margin: 0 !important; font-weight: 600; color: var(--ink-2); }
-.cm__info {
-	flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%;
-	border: 1px solid var(--line); background: var(--surface); color: var(--muted);
-	font: italic 600 12px/20px Georgia, "Times New Roman", serif; text-align: center; cursor: pointer;
-}
-.cm__info:hover, .cm__info[aria-expanded="true"] { color: var(--ink); border-color: var(--axis); }
-.cm__info:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
-.cm__infotext { margin: 0 0 8px !important; font-size: 12px; color: var(--muted); }
-.cm__knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.cm__knopf {
-	padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
-	font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; color: var(--ink);
-}
-.cm__knopf:hover { border-color: var(--axis); }
-.cm__knopf { display: flex; align-items: center; gap: 8px; text-align: left; }
-.cm__knopf-symbol { flex: none; font-size: 16px; line-height: 1; }
-.cm__knopf[aria-pressed="true"] .cm__knopf-text::after { content: " ✓"; }
-.cm__knopf:focus-visible, .cm__nein:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
-.cm__knopf[aria-pressed="true"] { border-color: var(--warn-text); background: var(--status-warn-bg); color: var(--warn-text); }
-.cm__knopf--steht[aria-pressed="true"] { border-color: var(--critical-text); background: var(--status-crit-bg); color: var(--critical-text); }
-.cm__status { min-height: 0; margin-top: 6px !important; font-size: 12px; color: var(--good-text); }
-.cm__status:empty { display: none; }
-.cm__status--fehler { color: var(--critical-text); }
-.karte-popup .cm { margin: 8px 0 0; padding: 8px 10px 6px; }
-.karte-popup .cm__knopf { padding: 7px 8px; font-size: 12.5px; }
 
 /* Pendlermeldungen (pendler.js): Kasten auf der Startseite und /aktuell/, Block in der aufgeklappten Fahrt, Dialog */
 .pd-start { margin-top: 10px; }
@@ -835,12 +777,6 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .pd-zug__kopf { margin: 0; color: var(--ink-2); }
 .pd-zug__kopf strong { color: var(--ink); }
 .pd-zug .pd__text { font-size: 13.5px; }
-.pd-zug__neu {
-	justify-self: start; padding: 4px 0; border: 0; background: transparent;
-	font: inherit; font-size: 13px; font-weight: 600; color: var(--series); cursor: pointer;
-}
-.pd-zug__neu:hover { text-decoration: underline; text-underline-offset: 3px; }
-.pd-zug__neu:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; border-radius: 4px; }
 .pd-form__label { margin: 12px 0 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .pd-themen { display: flex; flex-wrap: wrap; gap: 6px; }
 .pd-themen { position: relative; }
@@ -851,10 +787,8 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 }
 .pd-themen__input:checked + .pd-themen__chip { border-color: var(--series); background: color-mix(in srgb, var(--series) 12%, var(--surface)); color: var(--series); }
 .pd-themen__input:focus-visible + .pd-themen__chip { outline: 2px solid var(--series); outline-offset: 1px; }
-.pd-form .pd-form__zug { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
-.pd-form .pd-form__zug input { width: auto; margin: 0; }
-.pd-form__zug[hidden] { display: none !important; }
 .pd-form__textkopf { display: flex; justify-content: space-between; align-items: baseline; }
+.pd-form__optional { font-size: 12px; color: var(--muted); }
 .pd-form__zaehler { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pd-form__zaehler.is-knapp { color: var(--warn-text); }
 .pd-form textarea { min-height: 84px; }
@@ -1209,7 +1143,6 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zugliste__richtung { margin: 0; padding: 12px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .zugliste + .zugliste__richtung { margin-top: 4px; border-top: 1px solid var(--line); }
 .zugliste__auf { max-width: 640px; padding: 0 0 12px; }
-.zugliste__auf .cm { margin-left: 20px; }
 .lauf__halt--vorbei .lauf__name, .lauf__halt--vorbei .lauf__zeit { color: var(--muted); font-weight: 500; }
 .lauf__halt--vorbei .lauf__punkt::after { background: var(--line); border-color: var(--line); }
 .lauf__halt--jetzt .lauf__punkt::after { box-shadow: 0 0 0 3px color-mix(in srgb, var(--series) 25%, transparent); }

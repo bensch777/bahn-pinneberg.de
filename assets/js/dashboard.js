@@ -1077,9 +1077,6 @@
 							+ (dt.gleis ? ', Gl.\u00a0' + dt.gleis + (dt.gleis_plan ? ' (statt ' + dt.gleis_plan + ')' : '') : '') }));
 					}
 				}
-				// Fahrgastmeldung (Zug steht, sehr voll ...): vor dem amtlichen Hinweis, sie ist meist neuer
-				var cmHinweis = d.quelle !== 'hvv' && window.nbCommunity ? window.nbCommunity.hinweis(d.zug) : null;
-				if (cmHinweis) dest.appendChild(el('small', { class: 'dep__cm' }, [cmHinweis]));
 				// Pendlermeldung zum Zug (pendler.js): nur ein Symbol, der Text steht in der aufgeklappten Fahrt
 				var pdSymbol = d.quelle !== 'hvv' && window.nbPendler ? window.nbPendler.zeilenSymbol(d.zug) : null;
 				if (pdSymbol) dest.appendChild(el('small', { class: 'dep__pd' }, [pdSymbol]));
@@ -1154,30 +1151,17 @@
 				el('span', { class: 'lauf__gleis', text: h.gleis ? 'Gl. ' + h.gleis : '' })
 			]));
 		});
-		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, cmBlock(d), pdBlock(d), pkBlock(d, key)]);
-	}
-
-	/**
-	 * Fahrgastmeldungen zur aufgeklappten Fahrt: melden geht ab NB_CM_VORLAUF (15) Minuten
-	 * vor der Abfahrt, nur fuer Nordbahn-Zuege, die fahren. Die Live-Karte deckt die Fahrt
-	 * danach ab, wenn der Zug aus der Tafel verschwunden ist.
-	 */
-	function cmBlock(d) {
-		if (!window.nbCommunity || d.quelle === 'hvv' || !d.zug) return null;
-		var ab = Date.parse(d.zeit); // Planzeit: bei Verspaetung steht man schon am Bahnsteig
-		var erlaubt = !d.ausfall && !isNaN(ab) && ab - Date.now() <= 15 * 60000;
-		return window.nbCommunity.block(d.zug, erlaubt);
+		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, pdBlock(d), pkBlock(d, key)]);
 	}
 
 	/**
 	 * Pendlermeldungen zur aufgeklappten Fahrt (pendler.js): was andere zu diesem Zug
-	 * geschrieben haben und, im selben Zeitfenster wie die Ein-Tipp-Meldungen, "Mehr erzählen".
+	 * geschrieben haben. Gemeldet wird ueber den Melden-Knopf oben, dort laesst sich der
+	 * Zug auswaehlen.
 	 */
 	function pdBlock(d) {
 		if (!window.nbPendler || d.quelle === 'hvv' || !d.zug) return null;
-		var ab = Date.parse(d.zeit);
-		var erlaubt = !d.ausfall && !isNaN(ab) && ab - Date.now() <= 15 * 60000;
-		return window.nbPendler.zugBlock(d.zug, erlaubt, { bhf: heimatState.id, zugText: fmtClock(d.zeit) + ' ' + d.linie + ' → ' + d.ziel });
+		return window.nbPendler.zugBlock(d.zug);
 	}
 
 	/* ---------- Puenktlichkeit je Fahrt (api/zugfahrt, aus dem Zuglog) ---------- */
@@ -2423,11 +2407,6 @@
 			refreshDepartures();
 			setInterval(refreshDepartures, DEPARTURES_MS);
 			setInterval(function () { if (departuresState.last) renderDepartures(departuresState.last); }, 30000);
-			// Fahrgastmeldungen (community.js): neue Daten zeichnen die Tafel neu
-			if (window.nbCommunity) {
-				window.nbCommunity.beiAenderung(function () { if (departuresState.last) renderDepartures(departuresState.last); });
-				window.nbCommunity.start(urls.root);
-			}
 			if (window.nbPendler) {
 				window.nbPendler.beiAenderung(function () {
 					renderPendlerStart();
