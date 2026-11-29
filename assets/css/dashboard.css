@@ -600,7 +600,10 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 /* Routenleiste "Von ⇄ Nach" ueber den Tafeln (nb_render_route, initRoute). Ohne JavaScript
    verborgen, dann stehen beide Tafeln des Vorgabe-Bahnhofs da. */
 .route { display: none; }
-.js .route { display: flex; align-items: stretch; gap: 4px; margin: 0 0 10px; padding: 3px; border-radius: 10px; background: var(--surface-2); max-width: 560px; }
+.js .route { display: flex; align-items: stretch; gap: 4px; flex: 1 1 100%; }
+/* Die Leiste steht im Kopf des Abschnitts: auf dem Handy in eigener Zeile darunter, auf dem
+   Desktop kompakt rechts neben der Ueberschrift (wie frueher das Dropdown) */
+.section--route .section__head { row-gap: 10px; align-items: center; }
 .route__feld {
 	flex: 1 1 0; min-width: 0; position: relative; text-align: left; border: 0; border-radius: 8px; background: var(--surface); color: var(--ink);
 	padding: 7px 28px 8px 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); font: inherit; cursor: pointer;
@@ -616,9 +619,21 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .route__feld:focus-visible, .route__tausch:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
 .route__feld[aria-expanded="true"] { outline: 2px solid var(--series); outline-offset: -2px; }
 .route__tausch { flex: 0 0 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
-.route__tausch:hover { color: var(--ink); background: var(--surface); }
+.route__tausch:hover { color: var(--ink); background: var(--surface-2); }
 .route__tausch svg { width: 20px; height: 20px; transition: transform 0.2s; }
 .route__tausch.is-gedreht svg { transform: rotate(180deg); }
+@media (min-width: 761px) {
+	.section--route .section__head { gap: 10px; }
+	.section--route .section__title { margin-right: auto; }
+	.js .route { flex: 0 0 auto; width: 440px; }
+	.route__feld { padding: 5px 28px 6px 12px; }
+	.route__feld small { display: inline; font-size: 12px; margin-right: 6px; }
+	.route__feld b { display: inline-flex; font-size: 14.5px; vertical-align: -1px; }
+	.route__feld .route__sub { display: none; }
+	.route__feld { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.route__tausch { flex-basis: 34px; }
+	.route__tausch svg { width: 18px; height: 18px; }
+}
 .haus { width: 14px; height: 14px; flex: 0 0 14px; color: var(--series); }
 .heim-chip {
 	display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border: 1px solid var(--series); border-radius: 999px;

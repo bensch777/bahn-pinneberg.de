@@ -200,15 +200,15 @@ $jsonLd = [
 		<p class="status-rest" id="status-rest"<?= $kompakt['rest'] === '' ? ' hidden' : '' ?>><?= nb_e($kompakt['rest']) ?></p>
 	</section>
 
-	<section id="abfahrten" class="section" aria-labelledby="abfahrten-h" data-root="<?= $root ?>" data-endpoint="<?= $root ?>api/abfahrten" data-data-endpoint="<?= $root ?>api/data" data-heimat-default="<?= $heimat ?>" data-bahnhoefe="<?= nb_e(nb_route_bahnhoefe()) ?>"<?php if ($gfAktiv): ?> data-regio-endpoint="<?= $root ?>api/regio" data-regio-bahnhoefe="<?= implode(' ', array_keys(GF_REGIO_HEIMAT)) ?>"<?php endif; ?>>
+	<section id="abfahrten" class="section section--route" aria-labelledby="abfahrten-h" data-root="<?= $root ?>" data-endpoint="<?= $root ?>api/abfahrten" data-data-endpoint="<?= $root ?>api/data" data-heimat-default="<?= $heimat ?>" data-bahnhoefe="<?= nb_e(nb_route_bahnhoefe()) ?>"<?php if ($gfAktiv): ?> data-regio-endpoint="<?= $root ?>api/regio" data-regio-bahnhoefe="<?= implode(' ', array_keys(GF_REGIO_HEIMAT)) ?>"<?php endif; ?>>
 		<div class="section__head">
 			<h2 id="abfahrten-h" class="section__title">N&auml;chste Z&uuml;ge</h2>
 			<div class="section__tools">
 				<button type="button" class="heim-chip" id="heim-chip" hidden><?= nb_route_haus() ?><span></span></button>
 				<p class="section__sub" id="abfahrten-sub"></p>
 			</div>
+			<?= nb_render_route($heimat, $richtung) ?>
 		</div>
-		<?= nb_render_route($heimat, $richtung) ?>
 
 		<div class="<?= nb_boards_klasse($richtung) ?>">
 			<div class="card board" data-richtung="hin">
