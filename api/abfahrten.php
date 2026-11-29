@@ -6,6 +6,8 @@
  * URL: /api/abfahrten?bhf=APD
  *      bhf ist die ID des Heimatbahnhofs aus NORDBAHN_BAHNHOEFE (store.php),
  *      ohne Angabe Prisdorf.
+ *      /api/abfahrten?bhf=AP&nach=AEL: Strecke zwischen zwei Bahnhoefen, hin von bhf
+ *      nach nach, rueck zurueck (abf_strecke_build).
  *
  * Quelle ist der Stationsmonitor der Nordbahn (datnet, ETC Consult), derselbe
  * Dienst, den nordbahn.de/reiseplanung/stationsmonitor/ anzeigt. Je Bahnhof
@@ -449,6 +451,61 @@ function abf_zuglauf_hinweis($zuglauf)
 }
 
 /**
+ * Zugauskuenfte fuer eine Liste von Zugnummern (in Prioritaetsreihenfolge): was im
+ * Cache noch gilt, kommt von dort, fehlende werden auf einmal geholt, hoechstens
+ * ABF_ZUG_MAX. Ergebnis je Zugnummer der Eintrag (ursache, zuglauf, halte) oder
+ * nichts, wenn er fehlt.
+ */
+function abf_zug_eintraege(array $zuege, $fetch)
+{
+    $cache = nordbahn_read_json(ABF_ZUG_CACHE);
+    if (!is_array($cache)) {
+        $cache = [];
+    }
+    $now = time();
+    $gueltig = function ($entry) use ($now) {
+        return is_array($entry) && isset($entry['halte']) && ($now - (int) ($entry['t'] ?? 0)) <= ABF_ZUG_TTL;
+    };
+    $fehlend = [];
+    foreach ($zuege as $zug) {
+        if ($zug === '' || $gueltig($cache[$zug] ?? null) || in_array($zug, $fehlend, true)) {
+            continue;
+        }
+        if (count($fehlend) >= ABF_ZUG_MAX) {
+            break;
+        }
+        $fehlend[] = $zug;
+    }
+    if ($fehlend) {
+        $changed = false;
+        $antworten = abf_fetch_many(array_map('abf_zug_url', $fehlend), $fetch);
+        foreach ($fehlend as $zug) {
+            $xml = $antworten[abf_zug_url($zug)] ?? null;
+            if ($xml !== null) {
+                $cache[$zug] = ['t' => $now] + abf_parse_zug($xml);
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            foreach ($cache as $z => $entry) {
+                if (!is_array($entry) || ($now - (int) ($entry['t'] ?? 0)) > 6 * ABF_ZUG_TTL) {
+                    unset($cache[$z]);
+                }
+            }
+            nordbahn_write_json(ABF_ZUG_CACHE, $cache);
+        }
+    }
+    $out = [];
+    foreach ($zuege as $zug) {
+        if ($zug !== '' && $gueltig($cache[$zug] ?? null)) {
+            $out[$zug] = $cache[$zug];
+        }
+    }
+
+    return $out;
+}
+
+/**
  * Zuglauf und Ursache je Zug nachladen. Der Stationsmonitor meldet einen Zug,
  * der unterwegs endet oder erst unterwegs beginnt, am Heimatbahnhof oft als
  * ganz normale Abfahrt (kein Ausfall, keine Verspaetung, kein Zuglaufhinweis).
@@ -460,13 +517,6 @@ function abf_zuglauf_hinweis($zuglauf)
  */
 function abf_add_zuginfo(array &$lists, $fetch, $heimat)
 {
-    $cache = nordbahn_read_json(ABF_ZUG_CACHE);
-    if (!is_array($cache)) {
-        $cache = [];
-    }
-    $now = time();
-    $changed = false;
-
     // Reihenfolge der Abfragen: erst die auffaelligen Zuege, dann der Rest
     $queue = [];
     foreach ($lists as $dir => $list) {
@@ -481,34 +531,12 @@ function abf_add_zuginfo(array &$lists, $fetch, $heimat)
     usort($queue, function ($a, $b) {
         return $a[0] <=> $b[0];
     });
-
-    $gueltig = function ($entry) use ($now) {
-        return is_array($entry) && isset($entry['halte']) && ($now - (int) ($entry['t'] ?? 0)) <= ABF_ZUG_TTL;
+    $cache = abf_zug_eintraege(array_map(function ($q) use ($lists) {
+        return $lists[$q[1]][$q[2]]['zug'];
+    }, $queue), $fetch);
+    $gueltig = function ($entry) {
+        return $entry !== null;
     };
-
-    // Erst alle fehlenden Zugauskuenfte auf einmal holen (in Prioritaetsreihenfolge,
-    // hoechstens ABF_ZUG_MAX), dann die Zeilen damit anreichern
-    $fehlend = [];
-    foreach ($queue as [$prio, $dir, $i]) {
-        $zug = $lists[$dir][$i]['zug'];
-        if ($gueltig($cache[$zug] ?? null) || in_array($zug, $fehlend, true)) {
-            continue;
-        }
-        if (count($fehlend) >= ABF_ZUG_MAX) {
-            break;
-        }
-        $fehlend[] = $zug;
-    }
-    if ($fehlend) {
-        $antworten = abf_fetch_many(array_map('abf_zug_url', $fehlend), $fetch);
-        foreach ($fehlend as $zug) {
-            $xml = $antworten[abf_zug_url($zug)] ?? null;
-            if ($xml !== null) {
-                $cache[$zug] = ['t' => $now] + abf_parse_zug($xml);
-                $changed = true;
-            }
-        }
-    }
 
     foreach ($queue as [$prio, $dir, $i]) {
         $row = &$lists[$dir][$i];
@@ -568,14 +596,6 @@ function abf_add_zuginfo(array &$lists, $fetch, $heimat)
         unset($row);
     }
 
-    if ($changed) {
-        foreach ($cache as $zug => $entry) {
-            if (!is_array($entry) || ($now - (int) ($entry['t'] ?? 0)) > 6 * ABF_ZUG_TTL) {
-                unset($cache[$zug]);
-            }
-        }
-        nordbahn_write_json(ABF_ZUG_CACHE, $cache);
-    }
 }
 
 /** "HH:MM" plus Minuten, wieder als "HH:MM" (ueber Mitternacht hinweg). */
@@ -811,6 +831,63 @@ function abf_parse($xml, DateTime $now, &$stand)
     return $out;
 }
 
+/** Zeilen fuer die Antwort: Zeiten als ISO-Text, Vergangenes raus, hoechstens ABF_PER_DIR. */
+function abf_format(array $list, callable $vorbei)
+{
+    $out = [];
+    foreach ($list as $row) {
+        if ($vorbei($row)) {
+            continue;
+        }
+        $ersatz = null;
+        if ($row['ersatz']) {
+            $ersatz = [
+                'ab'          => $row['ersatz']['ab'],
+                'zeit'        => $row['ersatz']['zeit']->format('c'),
+                'ist'         => $row['ersatz']['ist'] ? $row['ersatz']['ist']->format('c') : null,
+                'verspaetung' => $row['ersatz']['verspaetung'],
+                'gleis'       => $row['ersatz']['gleis'],
+                'gleis_plan'  => $row['ersatz']['gleis_plan'],
+            ];
+        }
+        $out[] = [
+            'zug'         => $row['zug'],
+            'zeit'        => $row['zeit']->format('c'),
+            'zeit_plan'   => isset($row['zeit_plan']) ? $row['zeit_plan']->format('c') : null,
+            'ist'         => $row['ist'] ? $row['ist']->format('c') : null,
+            'verspaetung' => $row['verspaetung'],
+            'linie'       => $row['linie'],
+            'ziel'        => $row['ziel'],
+            'gleis'       => $row['gleis'],
+            'gleis_plan'  => $row['gleis_plan'],
+            'ausfall'     => $row['ausfall'],
+            'bus'         => !empty($row['bus']),
+            'hinweis'     => $row['hinweis'],
+            'wagen'       => $row['wagen'],
+            'ab'          => $row['ab'],
+            'ersatz'      => $ersatz,
+            'teil'        => $row['teil'],
+            'ersatz_fuer' => $row['ersatz_fuer']
+                ? ['ab' => $row['ersatz_fuer']['ab'], 'zeit' => $row['ersatz_fuer']['zeit']->format('c')]
+                : null,
+            'dammtor'     => $row['dammtor'] ? [
+                'zeit'        => $row['dammtor']['zeit']->format('c'),
+                'ist'         => $row['dammtor']['ist'] ? $row['dammtor']['ist']->format('c') : null,
+                'verspaetung' => $row['dammtor']['verspaetung'],
+                'gleis'       => $row['dammtor']['gleis'],
+                'gleis_plan'  => $row['dammtor']['gleis_plan'],
+                'ausfall'     => $row['dammtor']['ausfall'],
+            ] : null,
+            'lauf'        => $row['lauf'] ?? null,
+        ];
+        if (count($out) >= ABF_PER_DIR) {
+            break;
+        }
+    }
+
+    return $out;
+}
+
 /** Holt die Tafeln und sortiert die Abfahrten nach hin und zurueck. */
 function abf_build($fetch = 'abf_fetch', $heimat = NORDBAHN_HEIMAT_DEFAULT, ?DateTime $now = null)
 {
@@ -970,58 +1047,7 @@ function abf_build($fetch = 'abf_fetch', $heimat = NORDBAHN_HEIMAT_DEFAULT, ?Dat
     usort($rueck, $sort);
 
     $format = function (array $list) use ($vorbei) {
-        $out = [];
-        foreach ($list as $row) {
-            if ($vorbei($row)) {
-                continue;
-            }
-            $ersatz = null;
-            if ($row['ersatz']) {
-                $ersatz = [
-                    'ab'          => $row['ersatz']['ab'],
-                    'zeit'        => $row['ersatz']['zeit']->format('c'),
-                    'ist'         => $row['ersatz']['ist'] ? $row['ersatz']['ist']->format('c') : null,
-                    'verspaetung' => $row['ersatz']['verspaetung'],
-                    'gleis'       => $row['ersatz']['gleis'],
-                    'gleis_plan'  => $row['ersatz']['gleis_plan'],
-                ];
-            }
-            $out[] = [
-                'zug'         => $row['zug'],
-                'zeit'        => $row['zeit']->format('c'),
-                'zeit_plan'   => isset($row['zeit_plan']) ? $row['zeit_plan']->format('c') : null,
-                'ist'         => $row['ist'] ? $row['ist']->format('c') : null,
-                'verspaetung' => $row['verspaetung'],
-                'linie'       => $row['linie'],
-                'ziel'        => $row['ziel'],
-                'gleis'       => $row['gleis'],
-                'gleis_plan'  => $row['gleis_plan'],
-                'ausfall'     => $row['ausfall'],
-                'bus'         => !empty($row['bus']),
-                'hinweis'     => $row['hinweis'],
-                'wagen'       => $row['wagen'],
-                'ab'          => $row['ab'],
-                'ersatz'      => $ersatz,
-                'teil'        => $row['teil'],
-                'ersatz_fuer' => $row['ersatz_fuer']
-                    ? ['ab' => $row['ersatz_fuer']['ab'], 'zeit' => $row['ersatz_fuer']['zeit']->format('c')]
-                    : null,
-                'dammtor'     => $row['dammtor'] ? [
-                    'zeit'        => $row['dammtor']['zeit']->format('c'),
-                    'ist'         => $row['dammtor']['ist'] ? $row['dammtor']['ist']->format('c') : null,
-                    'verspaetung' => $row['dammtor']['verspaetung'],
-                    'gleis'       => $row['dammtor']['gleis'],
-                    'gleis_plan'  => $row['dammtor']['gleis_plan'],
-                    'ausfall'     => $row['dammtor']['ausfall'],
-                ] : null,
-                'lauf'        => $row['lauf'] ?? null,
-            ];
-            if (count($out) >= ABF_PER_DIR) {
-                break;
-            }
-        }
-
-        return $out;
+        return abf_format($list, $vorbei);
     };
 
     return [
@@ -1035,14 +1061,182 @@ function abf_build($fetch = 'abf_fetch', $heimat = NORDBAHN_HEIMAT_DEFAULT, ?Dat
 }
 
 /**
+ * Gibt es zwischen zwei Bahnhoefen der Strecke eine direkte Fahrt? Nein nur zwischen
+ * den beiden Aesten (Itzehoe und Wrist), dort wird in Elmshorn umgestiegen.
+ */
+function abf_strecke_direkt($ab, $nach)
+{
+    $a = NORDBAHN_BAHNHOEFE[$ab]['ast'];
+    $b = NORDBAHN_BAHNHOEFE[$nach]['ast'];
+
+    return $a === 'stamm' || $b === 'stamm' || $a === $b;
+}
+
+/**
+ * Faehrt eine Abfahrt von $ab aus bis $nach? Richtung Hamburg muss das Ziel in
+ * Hamburg oder hinter $nach liegen, in die andere Richtung muss der Zug $nach
+ * erreichen (abf_erreicht). Unbekannte Ziele zaehlen wie dort.
+ */
+function abf_strecke_passt(array $row, $ab, $nach)
+{
+    $reihe = array_keys(NORDBAHN_BAHNHOEFE);
+    if (abf_richtung_hamburg($nach, NORDBAHN_BAHNHOEFE[$nach]['name'], $ab)) {
+        if (!abf_richtung_hamburg($row['ziel_id'], $row['ziel'], $ab)) {
+            return false;
+        }
+        if (in_array($row['ziel_id'], ABF_STADT_IDS, true) || stripos($row['ziel'], 'Hamburg') !== false || !isset(NORDBAHN_BAHNHOEFE[$row['ziel_id']])) {
+            return true;
+        }
+
+        return array_search($row['ziel_id'], $reihe, true) <= array_search($nach, $reihe, true);
+    }
+    if (abf_richtung_hamburg($row['ziel_id'], $row['ziel'], $ab) || $row['ziel_id'] === $ab) {
+        return false;
+    }
+
+    return abf_erreicht($row['ziel_id'], $nach);
+}
+
+/**
+ * Abfahrten von $ab nach $nach aus der Tafel von $ab, mit Laufweg (Zugauskunft).
+ * Im Laufweg traegt das Ziel die Marke heimat, damit die Tafel die Ankunft dort
+ * zeigt. Entfaellt der Halt am Ziel, endet der Zug fuer diese Strecke vorher
+ * (teil) oder faellt ganz aus, wenn er schon am Einstieg endet.
+ */
+function abf_strecke_zeilen(array $rows, $ab, $nach, $fetch, callable $upcoming)
+{
+    $liste = [];
+    foreach ($upcoming($rows) as $row) {
+        if (abf_strecke_passt($row, $ab, $nach)) {
+            $liste[] = $row;
+        }
+    }
+    $liste = array_slice($liste, 0, ABF_PER_DIR + 2);
+    $eintraege = abf_zug_eintraege(array_column($liste, 'zug'), $fetch);
+    $richtungHamburg = abf_richtung_hamburg($nach, NORDBAHN_BAHNHOEFE[$nach]['name'], $ab);
+    $out = [];
+    foreach ($liste as $row) {
+        // Puenktlichkeit gibt es nur, wo das Zuglog misst: Richtung Hamburg am Einstieg
+        $row['pk'] = $richtungHamburg ? ['station' => $ab, 'dir' => 'hin'] : null;
+        $entry = $eintraege[$row['zug']] ?? null;
+        if ($entry === null) {
+            $out[] = $row;
+            continue;
+        }
+        $ursache = (string) ($entry['ursache'] ?? '');
+        if ($ursache !== '' && stripos($row['hinweis'], $ursache) === false) {
+            $row['hinweis'] = trim($ursache . ($row['hinweis'] !== '' ? '. ' . $row['hinweis'] : ''));
+        }
+        $lauf = abf_lauf($entry['halte'] ?? [], $row, $ab, 'hin');
+        if ($lauf === null) {
+            $out[] = $row;
+            continue;
+        }
+        $zielIdx = null;
+        foreach ($lauf as $i => &$h) {
+            $h['heimat'] = $h['id'] === $nach;
+            if ($h['heimat'] && $zielIdx === null) {
+                $zielIdx = $i;
+            }
+        }
+        unset($h);
+        if ($zielIdx === null) {
+            continue; // haelt laut Zuglauf nicht am Ziel
+        }
+        if ($lauf[$zielIdx]['ausfall'] && !$row['ausfall']) {
+            $letzter = null;
+            for ($i = 1; $i < $zielIdx; $i++) {
+                if (!$lauf[$i]['ausfall']) {
+                    $letzter = $i;
+                }
+            }
+            if ($letzter === null) {
+                $row['ausfall'] = true;
+                $row['ist'] = null;
+                $grund = abf_zuglauf_hinweis((string) ($entry['zuglauf'] ?? '')) ?: 'Hält heute nicht in ' . NORDBAHN_BAHNHOEFE[$nach]['name'];
+                $row['hinweis'] = trim($grund . ($row['hinweis'] !== '' ? '. ' . $row['hinweis'] : ''));
+            } else {
+                $row['teil'] = ['art' => 'endet', 'id' => $lauf[$letzter]['id'], 'name' => $lauf[$letzter]['name'], 'zeit' => $lauf[$letzter]['zeit']];
+            }
+        }
+        $row['lauf'] = $lauf;
+        $out[] = $row;
+    }
+
+    return $out;
+}
+
+/**
+ * Abfahrten zwischen zwei Bahnhoefen der Strecke, beide Richtungen: hin von $ab
+ * nach $nach, rueck von $nach nach $ab. Gleiches Format wie abf_build, dazu nach
+ * und direkt (false zwischen den Aesten, dann sind beide Listen leer).
+ */
+function abf_strecke_build($fetch, $ab, $nach, ?DateTime $now = null)
+{
+    $now = $now ?? new DateTime('now', new DateTimeZone('Europe/Berlin'));
+    $stand = '';
+    $direkt = abf_strecke_direkt($ab, $nach);
+    $quellen = [];
+    $listen = ['hin' => [], 'rueck' => []];
+    $cutoff = (clone $now)->modify('-1 minute');
+    $cutoffAusfall = (clone $now)->modify('-' . ABF_AUSFALL_GRACE . ' minutes');
+    $vorbei = function (array $row) use ($cutoff, $cutoffAusfall) {
+        return ($row['ist'] ?: $row['zeit']) < ($row['ausfall'] ? $cutoffAusfall : $cutoff);
+    };
+    $upcoming = function (array $list) use ($vorbei) {
+        return array_values(array_filter($list, function ($row) use ($vorbei) {
+            return !$vorbei($row);
+        }));
+    };
+    if ($direkt) {
+        $tafeln = abf_tafeln_holen([abf_url($ab), abf_url($nach)], $fetch);
+        foreach (['hin' => [$ab, $nach], 'rueck' => [$nach, $ab]] as $dir => [$von, $bis]) {
+            $xml = $tafeln[abf_url($von)] ?? null;
+            $rows = $xml !== null ? abf_parse($xml, $now, $stand) : null;
+            $quellen[$von] = $rows !== null;
+            if ($rows === null) {
+                continue;
+            }
+            usort($rows, function ($a, $b) {
+                return ($a['ist'] ?: $a['zeit']) <=> ($b['ist'] ?: $b['zeit']);
+            });
+            $listen[$dir] = abf_strecke_zeilen($rows, $von, $bis, $fetch, $upcoming);
+        }
+        if (!in_array(true, $quellen, true)) {
+            return null;
+        }
+    }
+    $format = function (array $list) use ($vorbei) {
+        $out = abf_format($list, $vorbei);
+        $pk = array_column($list, 'pk', 'zug');
+        foreach ($out as &$row) {
+            $row['pk'] = $pk[$row['zug']] ?? null;
+        }
+
+        return $out;
+    };
+
+    return [
+        'ok'         => true,
+        'fetched_at' => $now->format('c'),
+        'stand'      => $stand,
+        'heimat'     => ['id' => $ab, 'name' => NORDBAHN_BAHNHOEFE[$ab]['name']],
+        'nach'       => ['id' => $nach, 'name' => NORDBAHN_BAHNHOEFE[$nach]['name']],
+        'direkt'     => $direkt,
+        'quellen'    => $quellen,
+        'richtungen' => ['hin' => $format($listen['hin']), 'rueck' => $format($listen['rueck'])],
+    ];
+}
+
+/**
  * Abfahrten fuer einen Heimatbahnhof aus dem Cache (ABF_TTL Sekunden), sonst
  * frisch vom Stationsmonitor. Nur ein Prozess holt neue Daten, alle anderen
  * liefern derweil den alten Stand. Wird vom Endpunkt und vom Push-Versand genutzt.
  */
-function abf_cached($heimat)
+function abf_cached($heimat, $nach = null)
 {
-    $cacheFile = NORDBAHN_CACHE_DIR . '/abfahrten-' . $heimat . '.json';
-    $lockFile  = NORDBAHN_CACHE_DIR . '/abfahrten-' . $heimat . '.lock';
+    $cacheFile = abf_cache_datei($heimat, $nach);
+    $lockFile  = substr($cacheFile, 0, -5) . '.lock';
 
     $cached = nordbahn_read_json($cacheFile);
     $fresh = is_array($cached) && isset($cached['fetched_at']) && (time() - strtotime($cached['fetched_at'])) < ABF_TTL;
@@ -1054,10 +1248,12 @@ function abf_cached($heimat)
     }
     $lock = @fopen($lockFile, 'c');
     if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
-        $result = abf_build('abf_fetch', $heimat);
+        $result = $nach === null ? abf_build('abf_fetch', $heimat) : abf_strecke_build('abf_fetch', $heimat, $nach);
         if ($result !== null) {
             nordbahn_write_json($cacheFile, $result);
-            zl_log($result, $heimat);
+            if ($nach === null) {
+                zl_log($result, $heimat);
+            }
             $cached = $result;
         } elseif (is_array($cached)) {
             $cached['ok'] = false;
@@ -1073,6 +1269,12 @@ function abf_cached($heimat)
     }
 
     return $cached;
+}
+
+/** Cache-Datei fuer einen Heimatbahnhof oder eine Strecke zwischen zwei Bahnhoefen. */
+function abf_cache_datei($heimat, $nach = null)
+{
+    return NORDBAHN_CACHE_DIR . '/abfahrten-' . $heimat . ($nach !== null ? '-nach-' . $nach : '') . '.json';
 }
 
 /**
@@ -1144,12 +1346,18 @@ if (!isset(NORDBAHN_BAHNHOEFE[$heimat])) {
     echo json_encode(['ok' => false, 'error' => 'Unbekannter Bahnhof.', 'bahnhoefe' => array_keys(NORDBAHN_BAHNHOEFE)]);
     exit;
 }
-$cached = nordbahn_read_json(NORDBAHN_CACHE_DIR . '/abfahrten-' . $heimat . '.json');
+$nach = isset($_GET['nach']) && $_GET['nach'] !== '' ? strtoupper(trim((string) $_GET['nach'])) : null;
+if ($nach !== null && (!isset(NORDBAHN_BAHNHOEFE[$nach]) || $nach === $heimat)) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'Unbekanntes Ziel.', 'bahnhoefe' => array_keys(NORDBAHN_BAHNHOEFE)]);
+    exit;
+}
+$cached = nordbahn_read_json(abf_cache_datei($heimat, $nach));
 if (abf_sofort_liefern($cached)) {
     // Alten Stand sofort liefern, dann im Hintergrund erneuern (abf_cached sperrt, damit
     // nur ein Prozess den Stationsmonitor fragt)
     abf_antworten(json_encode($cached, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    abf_cached($heimat);
+    abf_cached($heimat, $nach);
     exit;
 }
-echo json_encode(abf_cached($heimat), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+echo json_encode(abf_cached($heimat, $nach), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
