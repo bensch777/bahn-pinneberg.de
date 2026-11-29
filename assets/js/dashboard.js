@@ -1504,7 +1504,7 @@
 	// Bahnhof). Die Richtung (richtungState) sagt, ob es von l nach o (hin) oder zurueck geht.
 	var routeState = { l: 'APD', o: 'HH' };
 	var HAMBURG = {
-		HH: { name: 'Hamburg', sub: 'alle Bahnhöfe', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
+		HH: { name: 'Hamburg', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
 		AH: { name: 'Hamburg Hbf', kurz: 'Hbf', liste: 'nur Hamburg Hbf' },
 		ADF: { name: 'Dammtor', kurz: 'Dammtor', liste: 'nur Dammtor' },
 		AA: { name: 'Altona', kurz: 'Altona', liste: 'nur Altona' }
@@ -1618,7 +1618,6 @@
 		var b = el('b', {}, [el('span', { class: 'route__name', text: ortName(id) })]);
 		if (id === heimatState.id) b.appendChild(hausIcon());
 		btn.appendChild(b);
-		if (id === 'HH') btn.appendChild(el('small', { class: 'route__sub', text: HAMBURG.HH.sub }));
 		btn.setAttribute('aria-label', label + ': ' + ortName(id) + (id === heimatState.id ? ' (Mein Bahnhof)' : '') + ', ändern');
 	}
 
@@ -1717,7 +1716,7 @@
 		return el('li', {}, [b]);
 	}
 
-	/** Inhalt des Sheets: Mein Bahnhof, Hamburg, Strecke; im Modus "heimat" nur die Strecke. */
+	/** Inhalt des Sheets: Mein Bahnhof (mit Aendern), Hamburg, weitere Bahnhoefe; im Modus "heimat" nur die Strecke. */
 	function sheetFuellen() {
 		var panel = sheetState.el.querySelector('.rsheet__panel');
 		clear(panel);
@@ -1728,21 +1727,24 @@
 		panel.appendChild(el('div', { class: 'rsheet__griff', 'aria-hidden': 'true' }));
 		panel.appendChild(el('div', { class: 'rsheet__kopf' }, [el('h3', { id: 'rsheet-h', text: titel }), el('button', { type: 'button', class: 'rsheet__zu', 'data-zu': '1', text: 'Fertig' })]));
 		if (!heimatModus) {
-			panel.appendChild(el('p', { class: 'rsheet__gruppe', text: 'Mein Bahnhof' }));
+			panel.appendChild(el('div', { class: 'rsheet__gruppe rsheet__gruppe--aktion' }, [
+				el('span', { text: 'Mein Bahnhof' }),
+				el('button', { type: 'button', class: 'rsheet__link', 'data-heimat': '1', 'aria-label': 'Mein Bahnhof ändern', text: 'Ändern' })
+			]));
 			panel.appendChild(el('ul', { class: 'rsheet__liste', role: 'none' }, [sheetOption(heimatState.name, heimatState.id, aktuell === heimatState.id, '', '', true)]));
 			panel.appendChild(el('p', { class: 'rsheet__gruppe', text: 'Hamburg' }));
 			panel.appendChild(el('ul', { class: 'rsheet__liste', role: 'none' }, ['HH', 'AH', 'ADF', 'AA'].map(function (id) {
 				return sheetOption(HAMBURG[id].liste, id, aktuell === id, id === 'HH' ? '' : 'rsheet__opt--ein', id === 'HH' ? HAMBURG.HH.teile : '');
 			})));
 		}
-		panel.appendChild(el('p', { class: 'rsheet__gruppe', text: heimatModus ? 'Bahnhof wählen' : 'Strecke' }));
+		panel.appendChild(el('p', { class: 'rsheet__gruppe', text: heimatModus ? 'Bahnhof wählen' : 'Weitere Bahnhöfe' }));
 		panel.appendChild(el('div', { class: 'rsheet__chips', role: 'none' }, bahnhofListe.filter(function (b) {
 			return heimatModus || b.id !== heimatState.id;
 		}).map(function (b) {
 			return el('button', { type: 'button', class: 'rsheet__chip', role: 'menuitemradio', 'aria-checked': aktuell === b.id ? 'true' : 'false', 'data-id': b.id, text: b.name });
 		})));
-		if (!heimatModus) {
-			panel.appendChild(el('div', { class: 'rsheet__fuss' }, [el('button', { type: 'button', class: 'rsheet__link', 'data-heimat': '1', text: 'Mein Bahnhof ändern' })]));
+		if (heimatModus) {
+			panel.appendChild(el('p', { class: 'rsheet__notiz', text: 'Gilt dauerhaft, auch für Meine Züge und Benachrichtigungen. Geht auch in den Einstellungen.' }));
 		}
 	}
 

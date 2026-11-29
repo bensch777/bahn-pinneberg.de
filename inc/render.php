@@ -1308,7 +1308,7 @@ function nb_route_bahnhoefe()
 function nb_render_route($heimat, $richtung)
 {
     $heim = '<small>Von</small><b><span class="route__name">' . nb_e(NORDBAHN_BAHNHOEFE[$heimat]['name']) . '</span>' . nb_route_haus() . '</b>';
-    $hh = '<b><span class="route__name">Hamburg</span></b><small class="route__sub">alle Bahnhöfe</small>';
+    $hh = '<b><span class="route__name">Hamburg</span></b>';
     $von = $richtung === 'rueck' ? '<small>Von</small>' . $hh : $heim;
     $nach = $richtung === 'rueck' ? str_replace('<small>Von</small>', '<small>Nach</small>', $heim) : '<small>Nach</small>' . $hh;
     $tausch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>';
