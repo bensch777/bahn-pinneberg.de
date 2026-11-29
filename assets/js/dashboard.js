@@ -1239,7 +1239,7 @@
 			var wt = el('div', { class: 'pk__wt', role: 'img', 'aria-label': 'Durchschnittliche Verspätung nach Wochentag: ' + z.wochentage.map(function (w) { return PK_WT[w.tag] + ' ' + pkMin(w.schnitt); }).join(', ') });
 			z.wochentage.forEach(function (w) {
 				var saeule = el('i');
-				saeule.style.height = Math.max(4, hoch > 0 ? Math.round(56 * w.schnitt / hoch) : 4) + 'px';
+				saeule.style.height = Math.max(4, hoch > 0 ? Math.round(44 * w.schnitt / hoch) : 4) + 'px';
 				var spitze = hoch >= 1 && w.schnitt === hoch;
 				wt.appendChild(el('div', { class: spitze ? 'pk__wt-max' : '', 'aria-hidden': 'true' }, [
 					el('b', { text: String(Math.round(w.schnitt)) }), saeule, el('span', { text: PK_WT[w.tag] })
@@ -1261,13 +1261,21 @@
 				el('a', { href: urls.root + 'statistik/?bhf=' + encodeURIComponent(heimatState.id), text: 'Zur Statistik →' })
 			])
 		);
-		var details = el('details', { class: 'pk__mehr' }, [el('summary', { text: 'Mehr Details' })].concat(mehr));
-		details.open = !!pkMehrOffen[k];
-		details.addEventListener('toggle', function () {
-			if (details.open) pkMehrOffen[k] = true; else delete pkMehrOffen[k];
+		// Pfeil oben rechts wie beim Laufweg: die ganze obere Flaeche ist der Knopf
+		var mehrId = 'pk-' + slug(k);
+		var box = el('div', { class: 'pk__mehr', id: mehrId }, mehr);
+		box.hidden = !pkMehrOffen[k];
+		var oben = el('div', { class: 'pk__oben' + (pkMehrOffen[k] ? ' pk__oben--offen' : '') }, kinder);
+		var knopf = el('button', { type: 'button', class: 'pk__auf', 'aria-expanded': pkMehrOffen[k] ? 'true' : 'false', 'aria-controls': mehrId, 'aria-label': 'Mehr zur Pünktlichkeit: Durchschnitt, Wochentage, letzte Fahrten' });
+		knopf.addEventListener('click', function () {
+			var auf = box.hidden;
+			box.hidden = !auf;
+			knopf.setAttribute('aria-expanded', auf ? 'true' : 'false');
+			oben.classList.toggle('pk__oben--offen', auf);
+			if (auf) pkMehrOffen[k] = true; else delete pkMehrOffen[k];
 		});
-		kinder.push(details);
-		return kinder;
+		oben.appendChild(knopf);
+		return [oben, box];
 	}
 
 	/** Karte unter dem Laufweg; erscheint erst, wenn die Fahrt oft genug beobachtet wurde. */
