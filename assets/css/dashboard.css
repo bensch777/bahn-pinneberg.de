@@ -559,7 +559,6 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 /* Footer: eigener Streifen mit drei Spalten, auf dem Handy untereinander */
 .site-foot { margin-top: 40px; padding: 28px 0 36px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; }
 .site-foot__grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 24px 40px; }
-@media (max-width: 760px) { .site-foot__grid { grid-template-columns: 1fr; gap: 20px; } }
 .site-foot__brand { display: inline-block; font-weight: 700; font-size: 15px; color: var(--ink); text-decoration: none; margin-bottom: 6px; }
 .site-foot__about p { margin: 0; max-width: 420px; line-height: 1.5; }
 .site-foot__head { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
@@ -572,6 +571,25 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .site-foot__knopf:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 .foot__link { display: inline-flex; align-items: center; gap: 7px; }
 .foot__icon { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.site-foot__recht { display: none; }
+/* Handy: kompakt und zentriert. Seitenlinks in einer Zeile, Kanaele als Pillen, Hinweis und Rechtliches klein darunter. */
+@media (max-width: 760px) {
+	.site-foot { margin-top: 28px; padding: 18px 0 calc(20px + env(safe-area-inset-bottom)); text-align: center; }
+	.site-foot__grid { display: flex; flex-direction: column; gap: 16px; }
+	.site-foot__seite { order: 1; }
+	.site-foot__kanaele { order: 2; }
+	.site-foot__about { order: 3; font-size: 12px; }
+	.site-foot__head, .site-foot__brand, .site-foot__lang, .site-foot__recht-eintrag { display: none; }
+	.site-foot__seite .site-foot__list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 14px; }
+	.site-foot__knopf { text-align: center; }
+	.site-foot__kanaele .site-foot__list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+	.site-foot__kanaele .foot__link { gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; }
+	.site-foot__kanaele .foot__link:hover { text-decoration: none; border-color: var(--muted); }
+	.site-foot__x { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+	.site-foot__about p { max-width: none; line-height: 1.6; }
+	.site-foot__recht { display: block; }
+	.site-foot .site-foot__recht a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+}
 
 .is-loading { opacity: 0.6; transition: opacity 0.2s; }
 
