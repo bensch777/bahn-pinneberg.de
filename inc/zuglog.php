@@ -9,8 +9,9 @@
  * Stand davor ist also das Ergebnis des Tages. Ein Ausfall bleibt fuenf Minuten
  * stehen und wird so sicher gesehen.
  *
- * Beobachtet wird, was abgefragt wird: der Vorgabe-Bahnhof alle zwei Minuten
- * ueber den n8n-Push, andere Bahnhoefe, solange jemand die Seite offen hat. Die
+ * Beobachtet wird, was abgefragt wird: alle zwoelf Heimatbahnhoefe alle zwei
+ * Minuten ueber den Sammellauf api/sammeln (n8n, ausser ZL_SAMMELN_PAUSE), dazu
+ * jeder Bahnhof, den jemand offen hat. Die
  * Hamburger Abfahrten (Hbf, Altona, Dammtor) sind fuer alle Heimatbahnhoefe
  * dieselben und werden daher unter dem Hamburger Bahnhof gefuehrt.
  *
@@ -143,6 +144,11 @@ function zl_log(array $result, $heimat, $now = null)
     if (!is_dir(NB_ZUGLOG_DIR)) {
         @mkdir(NB_ZUGLOG_DIR, 0775, true);
     }
+    // Lesen, Einarbeiten und Schreiben unter einer Sperre: Bauen zwei Prozesse
+    // gleichzeitig verschiedene Bahnhoefe, wuerde sonst der spaetere die
+    // Eintraege des frueheren ueberschreiben
+    $lock = @fopen(NB_ZUGLOG_DIR . '/.lock', 'c');
+    $gesperrt = $lock !== false && flock($lock, LOCK_EX);
     $logs = [];
     foreach (array_keys($tage) as $tag) {
         $alt = nordbahn_read_json(NB_ZUGLOG_DIR . '/' . $tag . '.json');
@@ -151,6 +157,23 @@ function zl_log(array $result, $heimat, $now = null)
     foreach (zl_merge($logs, $result, $heimat, $now) as $tag => $eintraege) {
         nordbahn_write_json(NB_ZUGLOG_DIR . '/' . $tag . '.json', $eintraege);
     }
+    if ($gesperrt) {
+        flock($lock, LOCK_UN);
+    }
+    if ($lock !== false) {
+        fclose($lock);
+    }
+}
+
+const ZL_SAMMELN_PAUSE = ['01:30', '03:45']; // Ortszeit, in der der Sammellauf ruht (kaum Zuege)
+
+/** Ruht der Sammellauf (api/sammeln) zu diesem Zeitpunkt? */
+function zl_sammeln_pause($ts = null)
+{
+    $d = (new DateTime('@' . ($ts ?? time())))->setTimezone(new DateTimeZone('Europe/Berlin'));
+    $uhr = $d->format('H:i');
+
+    return $uhr >= ZL_SAMMELN_PAUSE[0] && $uhr < ZL_SAMMELN_PAUSE[1];
 }
 
 /** Liest die Tageslogs der letzten $tage Tage (Berliner Kalendertage, heute eingeschlossen). */

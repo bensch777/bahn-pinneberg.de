@@ -217,3 +217,26 @@ function test_zuglog_fahrt_puenktlichkeit()
     array_map('unlink', glob(NB_ZUGLOG_DIR . '/*.json') ?: []);
     array_map('unlink', glob(NORDBAHN_CACHE_DIR . '/zugstat*.json') ?: []);
 }
+
+function test_zuglog_sammeln_pause()
+{
+    t_eq(false, zl_sammeln_pause(strtotime('2026-10-15 01:29:00 Europe/Berlin')), 'kurz vor der Pause wird gesammelt');
+    t_eq(true, zl_sammeln_pause(strtotime('2026-10-15 01:30:00 Europe/Berlin')), 'Pause beginnt um 01:30');
+    t_eq(true, zl_sammeln_pause(strtotime('2026-10-15 03:44:00 Europe/Berlin')), 'mitten in der Pause');
+    t_eq(false, zl_sammeln_pause(strtotime('2026-10-15 03:45:00 Europe/Berlin')), 'ab 03:45 wird wieder gesammelt');
+}
+
+function test_zuglog_mehrere_bahnhoefe_in_einer_datei()
+{
+    $now = strtotime('2026-10-15 07:30:00 Europe/Berlin');
+    foreach (glob(NB_ZUGLOG_DIR . '/*.json') ?: [] as $f) {
+        unlink($f);
+    }
+    zl_log(['ok' => true, 'richtungen' => ['hin' => [t_zl_zeile('81871', '2026-10-15T07:42:00+02:00')], 'rueck' => []]], 'APD', $now);
+    zl_log(['ok' => true, 'richtungen' => ['hin' => [t_zl_zeile('81871', '2026-10-15T07:38:00+02:00', ['verspaetung' => 6])], 'rueck' => []]], 'ATM', $now);
+    $datei = nordbahn_read_json(NB_ZUGLOG_DIR . '/2026-10-15.json');
+    t_eq([0, 6], [$datei['APD|hin|81871']['versp'], $datei['ATM|hin|81871']['versp']], 'derselbe Zug je Bahnhof getrennt, nichts ueberschrieben');
+    foreach (glob(NB_ZUGLOG_DIR . '/*.json') ?: [] as $f) {
+        unlink($f);
+    }
+}

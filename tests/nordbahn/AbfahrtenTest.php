@@ -422,6 +422,33 @@ function test_abfragen_gebuendelt()
     t_eq(['a' => 'A', 'b' => 'B'], $antworten, 'abf_fetch_many ohne curl: nacheinander, doppelte nur einmal');
 }
 
+function test_tafeln_im_sammellauf_nur_einmal()
+{
+    $calls = [];
+    $fetch = function ($u) use (&$calls) { $calls[] = $u; return $u === 'kaputt' ? null : 'xml:' . $u; };
+    $now = 1000;
+
+    // Ohne Merken wird jedes Mal gefragt (normaler Endpunkt, Tests)
+    abf_tafeln_holen(['a', 'b'], $fetch, $now);
+    abf_tafeln_holen(['a', 'b'], $fetch, $now);
+    t_eq(4, count($calls), 'ohne Merken jede Tafel neu');
+
+    $calls = [];
+    abf_tafel_memo(true);
+    try {
+        t_eq(['a' => 'xml:a', 'b' => 'xml:b', 'kaputt' => null], abf_tafeln_holen(['a', 'b', 'kaputt'], $fetch, $now), 'erster Bahnhof holt alles');
+        t_eq(['b' => 'xml:b', 'kaputt' => null, 'c' => 'xml:c'], abf_tafeln_holen(['c', 'b', 'kaputt'], $fetch, $now + 10), 'zweiter Bahnhof nimmt b aus dem Speicher');
+        t_eq(['a', 'b', 'kaputt', 'c'], $calls, 'gemerkte Tafel nicht erneut, auch ein Fehler nicht');
+        abf_tafeln_holen(['a'], $fetch, $now + ABF_TAFEL_MEMO);
+        t_eq('a', end($calls), 'nach ABF_TAFEL_MEMO Sekunden wieder frisch');
+        t_eq(5, abf_tafel_abfragen(), 'Zahl der echten Abfragen');
+    } finally {
+        abf_tafel_memo(false); // sonst bekaemen die folgenden Tests alte Tafeln
+    }
+    abf_tafeln_holen(['b'], $fetch, $now + 11);
+    t_eq('b', end($calls), 'ausgeschaltet wieder ohne Speicher');
+}
+
 function test_alter_stand_wird_sofort_geliefert()
 {
     $now = strtotime('2026-10-15 10:00:00 Europe/Berlin');
