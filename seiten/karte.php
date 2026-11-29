@@ -24,7 +24,7 @@ nb_send_security_headers(['img-src' => 'https://tile.openstreetmap.org']);
 define('SITE_URL', nordbahn_site_url());
 $root = '../';
 $leafletVersion = '1.9.4';
-$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/karte.js'), (int) @filemtime(__DIR__ . '/../assets/js/community.js'));
+$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/karte.js'));
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 $strecke = ka_strecke();
@@ -188,7 +188,6 @@ function nb_karte_liste(array $zuege)
 <script id="karte-strecke" type="application/json"><?= $streckeJson ?></script>
 <script id="karte-stand" type="application/json"><?= $standJson ?></script>
 <script src="<?= $root ?>assets/vendor/leaflet/leaflet.js?v=<?= $leafletVersion ?>" defer></script>
-<script src="<?= $root ?>assets/js/community.js?v=<?= $assetVersion ?>" defer></script>
 <script src="<?= $root ?>assets/js/karte.js?v=<?= $assetVersion ?>" defer></script>
 </body>
 </html>

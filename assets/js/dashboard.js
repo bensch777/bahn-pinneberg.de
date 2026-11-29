@@ -1077,9 +1077,6 @@
 							+ (dt.gleis ? ', Gl.\u00a0' + dt.gleis + (dt.gleis_plan ? ' (statt ' + dt.gleis_plan + ')' : '') : '') }));
 					}
 				}
-				// Fahrgastmeldung (Zug steht, sehr voll ...): vor dem amtlichen Hinweis, sie ist meist neuer
-				var cmHinweis = d.quelle !== 'hvv' && window.nbCommunity ? window.nbCommunity.hinweis(d.zug) : null;
-				if (cmHinweis) dest.appendChild(el('small', { class: 'dep__cm' }, [cmHinweis]));
 				// Pendlermeldung zum Zug (pendler.js): nur ein Symbol, der Text steht in der aufgeklappten Fahrt
 				var pdSymbol = d.quelle !== 'hvv' && window.nbPendler ? window.nbPendler.zeilenSymbol(d.zug) : null;
 				if (pdSymbol) dest.appendChild(el('small', { class: 'dep__pd' }, [pdSymbol]));
@@ -2410,11 +2407,6 @@
 			refreshDepartures();
 			setInterval(refreshDepartures, DEPARTURES_MS);
 			setInterval(function () { if (departuresState.last) renderDepartures(departuresState.last); }, 30000);
-			// Fahrgastmeldungen (community.js): neue Daten zeichnen die Tafel neu
-			if (window.nbCommunity) {
-				window.nbCommunity.beiAenderung(function () { if (departuresState.last) renderDepartures(departuresState.last); });
-				window.nbCommunity.start(urls.root);
-			}
 			if (window.nbPendler) {
 				window.nbPendler.beiAenderung(function () {
 					renderPendlerStart();

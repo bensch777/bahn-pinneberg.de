@@ -537,9 +537,11 @@ function demo_zuglog(DateTime $now)
 function demo_pendler($szenario, $ts, ?array $tafel)
 {
     $zug = null;
+    $zugText = '';
     foreach ($tafel['richtungen']['hin'] ?? [] as $z) {
         if (!empty($z['zug']) && empty($z['ausfall'])) {
             $zug = (string) $z['zug'];
+            $zugText = trim(($z['linie'] ?? '') . ' → ' . ($z['ziel'] ?? ''));
             break;
         }
     }
@@ -560,7 +562,7 @@ function demo_pendler($szenario, $ts, ?array $tafel)
         [$thema, $bhf, $mitZug, $text, $vorMin, $stimmt] = $v;
         $start = $ts - $vorMin * 60;
         $meldungen[] = [
-            'id' => 'de' . str_pad((string) $i, 10, '0', STR_PAD_LEFT), 'thema' => $thema, 'bhf' => $bhf, 'zug' => $mitZug, 'text' => $text,
+            'id' => 'de' . str_pad((string) $i, 10, '0', STR_PAD_LEFT), 'thema' => $thema, 'bhf' => $bhf, 'zug' => $mitZug, 'zug_text' => $mitZug ? $zugText : '', 'text' => $text,
             'ts' => $start, 'bis' => $start + NB_PD_THEMEN[$thema]['minuten'] * 60, 'status' => 'frei', 'kennung' => 'demo', 'ip' => 'demo', 'geheim' => '',
             'stimmt' => $stimmt ? array_fill_keys(array_map(function ($n) { return 'demo' . $n; }, range(1, $stimmt)), $start) : [],
             'nein' => [], 'melden' => [],

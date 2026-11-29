@@ -270,26 +270,11 @@
 		return h;
 	}
 
-	/**
-	 * Popup als Element: der Text von oben und darunter die Fahrgastmeldungen
-	 * (community.js). Melden geht, solange der Zug nicht angekommen ist; im Zug ist die
-	 * Karte der Ort dafuer, denn aus der Tafel ist er nach der Abfahrt verschwunden.
-	 */
+	/** Popup als Element mit dem Text von oben. */
 	function popupInhalt(z) {
 		var box = document.createElement('div');
 		box.innerHTML = popupHtml(z);
-		if (window.nbCommunity) {
-			var l = lage(z, Date.now());
-			var cm = window.nbCommunity.block(z.zug, !!l && l.status !== 'ziel');
-			if (cm) box.firstChild.insertBefore(cm, box.firstChild.querySelector('.karte-popup__halte'));
-		}
 		return box;
-	}
-
-	/** Hinweis "Fahrgaeste: Zug steht" als HTML fuer Popup-Kopf und Liste, leer ohne Meldung. */
-	function cmHinweisHtml(z) {
-		var h = window.nbCommunity ? window.nbCommunity.hinweis(z.zug) : null;
-		return h ? ' ' + h.outerHTML : '';
 	}
 
 	/** Marker anlegen, aktualisieren, entfernen nach dem aktuellen Stand. */
@@ -364,7 +349,7 @@
 	 * Zuege nach Fahrtrichtung, je Richtung nach der Planzeit in Pinneberg (dort fahren alle
 	 * drei Linien durch; fehlt der Halt, zaehlt der erste). Vormittags steht "Nach Hamburg"
 	 * vorn, ab 12 Uhr "Aus Hamburg", wie auf der Startseite. Jede Zeile klappt den ganzen
-	 * Halteverlauf mit Soll und Ist auf, dazu die Fahrgastmeldungen und einen Link zum
+	 * Halteverlauf mit Soll und Ist auf, dazu einen Link zum
 	 * Teilen (#zug=Nummer&halt=Bahnhof), der die Karte beim Empfaenger gleich aufklappt.
 	 */
 	var RICHTUNGEN = [{ id: 'hamburg', titel: 'Nach Hamburg' }, { id: 'nord', titel: 'Aus Hamburg' }];
@@ -454,10 +439,6 @@
 
 	function panelBauen(z, l) {
 		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [verlaufHtml(z, l)]);
-		if (window.nbCommunity) {
-			var cm = window.nbCommunity.block(z.zug, l.status !== 'ziel');
-			if (cm) panel.appendChild(cm);
-		}
 		var knopf = el('button', { type: 'button', class: 'zugliste__teilen', text: 'Link teilen' });
 		knopf.addEventListener('click', function (ev) { ev.stopPropagation(); teilen(z); });
 		panel.appendChild(el('p', { class: 'zugliste__fuss' }, [
@@ -475,7 +456,7 @@
 		var kopf = el('div', { class: 'zugliste__kopf', html:
 			'<span class="linie linie--' + esc(linieKlasse(z.linie)) + '">' + esc(z.linie) + '</span>'
 			+ '<span class="zugliste__text"><strong>' + esc(z.von) + ' &rarr; ' + esc(z.nach) + '</strong>'
-			+ '<span class="zugliste__lage">' + esc(lageText(l)) + (z.hinweis ? ' &middot; ' + esc(z.hinweis) : '') + cmHinweisHtml(z) + '</span></span>'
+			+ '<span class="zugliste__lage">' + esc(lageText(l)) + (z.hinweis ? ' &middot; ' + esc(z.hinweis) : '') + '</span></span>'
 			+ (d >= 3 ? '<span class="pill ' + (d >= 10 ? 'pill--ausfall' : 'pill--teil') + '">+' + d + '</span>' : '') });
 		var knopf = el('button', { type: 'button', class: 'zugliste__knopf', 'aria-expanded': auf ? 'true' : 'false', 'aria-controls': 'zug-' + z.zug,
 			'aria-label': 'Halteverlauf: ' + z.linie + ' ' + z.von + ' nach ' + z.nach });
@@ -614,18 +595,6 @@
 
 	var kopf = document.getElementById('karte-freshness');
 	if (kopf) kopf.addEventListener('click', refresh);
-
-	// Fahrgastmeldungen: offene Popups und die Liste mit neuen Daten neu schreiben
-	if (window.nbCommunity) {
-		window.nbCommunity.beiAenderung(function () {
-			Object.keys(marker).forEach(function (zug) {
-				var e = marker[zug];
-				if (e.m.isPopupOpen()) e.m.setPopupContent(popupInhalt(e.zug));
-			});
-			listeSchreiben();
-		});
-		window.nbCommunity.start(String(endpoint || '').replace(/api\/karte$/, '') || './');
-	}
 
 	/* ---------- Ausschnitt ---------- */
 
