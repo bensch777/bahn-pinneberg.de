@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-11-29', [
+        ['Wie pünktlich ist genau dieser Zug?', 'Wer in der Abfahrtstafel eine Fahrt aufklappt, sieht unter den Halten jetzt, wie pünktlich dieser Zug zuletzt war: der Anteil pünktlicher Fahrten über seine letzten 30 Fahrten, ein Balken mit pünktlich, verspätet und ausgefallen, die durchschnittliche und die höchste Verspätung mit Datum, wie oft das Gleis gewechselt hat, die Verspätung nach Wochentag und jede der letzten Fahrten als farbiges Kästchen. Pünktlich heißt wie in der Statistik unter fünf Minuten Verspätung, gemessen bei der Abfahrt am eigenen Bahnhof, auf dem Rückweg in Hamburg. Die Karte erscheint, sobald ein Zug mindestens fünfmal beobachtet wurde.'],
+    ]],
     ['2026-11-28', [
         ['Aufgeräumte Kopfzeile', 'Oben rechts stehen jetzt nur noch drei Knöpfe: „Melden“ für eine Pendlermeldung, jetzt auch auf dem Handy mit Beschriftung, das Zahnrad für die Einstellungen und das Menü. Die Glocke ist dem Zahnrad gewichen, denn dahinter lagen schon immer Meine Züge und die Benachrichtigungen. Der Schalter für hell oder dunkel ist aus der Kopfzeile in die Einstellungen gewandert, unter „Darstellung“ mit „Wie Gerät“, „Hell“ und „Dunkel“. Eine bisherige Wahl bleibt erhalten.'],
     ]],

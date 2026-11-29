@@ -391,3 +391,96 @@ function zl_dashboard(array $f, $now = null, $frisch = false)
 
     return $d;
 }
+
+/* ---------- Puenktlichkeit je Fahrt (aufgeklappte Fahrt auf der Startseite) ---------- */
+
+const ZL_FAHRT_N   = 30;                                         // so viele juengste Fahrten zaehlen
+const ZL_FAHRT_TTL = 1800;                                       // Sekunden, die eine Auswertung je Bahnhof und Richtung gilt
+const ZL_FAHRT_STATIONEN = ['AH', 'AA', 'ADF'];                  // neben den Heimatbahnhoefen (Rueckrichtung ab Hamburg)
+
+/** Ist die Fahrt eines Tages schon vorbei? Heute zaehlt sie erst nach der (verspaeteten) Abfahrt. */
+function zl_fahrt_vorbei($tag, array $e, $now)
+{
+    $ts = strtotime($tag . ' ' . ($e['plan'] ?? '00:00') . ':00 Europe/Berlin');
+    if ($ts === false) {
+        return false;
+    }
+    $versp = empty($e['ausfall']) ? max(0, (int) ($e['versp'] ?? 0)) : 0;
+
+    return $ts + $versp * 60 <= $now;
+}
+
+/**
+ * Puenktlichkeit aller Zuege eines Bahnhofs in einer Richtung, je Zugnummer (DB
+ * Regio: "Linie Planzeit") ueber die juengsten ZL_FAHRT_N vergangenen Fahrten.
+ * Gezaehlt wird jeder Tag, auch das Wochenende: es geht um diese eine Fahrt,
+ * nicht um das Pendelfenster. Zuege mit weniger als NB_ZUGLOG_MIN_TAGE Fahrten
+ * fehlen. Reine Funktion ueber den Tageslogs, damit sie sich testen laesst.
+ */
+function zl_fahrten_rechnen(array $logs, $station, $dir, $now)
+{
+    ksort($logs);
+    $roh = [];
+    foreach ($logs as $tag => $eintraege) {
+        foreach ($eintraege as $e) {
+            if (!is_array($e) || ($e['station'] ?? '') !== $station || ($e['dir'] ?? '') !== $dir || empty($e['zug'])) {
+                continue;
+            }
+            if (zl_fahrt_vorbei($tag, $e, $now)) {
+                $roh[(string) $e['zug']][] = ['tag' => $tag] + $e;
+            }
+        }
+    }
+    $zuege = [];
+    foreach ($roh as $zug => $fahrten) {
+        $fahrten = array_slice($fahrten, -ZL_FAHRT_N);
+        if (count($fahrten) < NB_ZUGLOG_MIN_TAGE) {
+            continue;
+        }
+        $z = ['fahrten' => count($fahrten), 'puenktlich' => 0, 'spaet' => 0, 'ausfall' => 0, 'gleis' => 0,
+              'schnitt' => 0, 'max' => null, 'von' => $fahrten[0]['tag'], 'bis' => $fahrten[count($fahrten) - 1]['tag'],
+              'wochentage' => [], 'liste' => []];
+        $summe = 0;
+        $gefahren = 0;
+        $wt = [];
+        foreach ($fahrten as $f) {
+            $erg = zl_ergebnis($f);
+            $z[$erg]++;
+            $z['gleis'] += !empty($f['gleis']) ? 1 : 0;
+            $versp = max(0, (int) ($f['versp'] ?? 0));
+            $z['liste'][] = ['tag' => $f['tag'], 'erg' => $erg, 'versp' => $erg === 'ausfall' ? null : $versp];
+            if (empty($f['ausfall'])) {
+                $gefahren++;
+                $summe += $versp;
+                if ($z['max'] === null || $versp >= $z['max']['versp']) {
+                    $z['max'] = ['versp' => $versp, 'tag' => $f['tag']];
+                }
+                $n = (int) date('N', strtotime($f['tag'] . ' 12:00:00'));
+                $wt[$n][] = $versp;
+            }
+        }
+        $z['schnitt'] = $gefahren ? round($summe / $gefahren, 1) : 0;
+        $z['quote'] = (int) round(100 * $z['puenktlich'] / $z['fahrten']);
+        ksort($wt);
+        foreach ($wt as $n => $werte) {
+            $z['wochentage'][] = ['tag' => $n, 'fahrten' => count($werte), 'schnitt' => round(array_sum($werte) / count($werte), 1)];
+        }
+        $zuege[$zug] = $z;
+    }
+
+    return $zuege;
+}
+
+/** Puenktlichkeit eines Zugs an einem Bahnhof in einer Richtung, oder null; je Bahnhof und Richtung ZL_FAHRT_TTL Sekunden gecacht. */
+function zl_fahrt($station, $dir, $zug, $now = null, $frisch = false)
+{
+    $now = $now ?? time();
+    $datei = NORDBAHN_CACHE_DIR . '/zugstat-fahrt-' . $station . '-' . $dir . '.json';
+    $cache = $frisch ? null : nordbahn_read_json($datei);
+    if (!is_array($cache) || !isset($cache['stand']) || $now - (int) $cache['stand'] >= ZL_FAHRT_TTL) {
+        $cache = ['stand' => $now, 'zuege' => zl_fahrten_rechnen(zl_lesen(NB_ZUGLOG_KEEP_DAYS, $now), $station, $dir, $now)];
+        nordbahn_write_json($datei, $cache);
+    }
+
+    return $cache['zuege'][(string) $zug] ?? null;
+}

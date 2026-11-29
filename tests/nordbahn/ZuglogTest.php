@@ -174,3 +174,46 @@ function test_zuglog_db_regio_getrennt()
     t_eq(0, $ap['kennzahlen']['fahrten'], 'RE nur fuer Bahnhoefe aus bis');
     t_eq('nordbahn', zl_filter(['bhf' => 'APD', 'betreiber' => 'db'])['betreiber'], 'Prisdorf hat keine RE');
 }
+
+function test_zuglog_fahrt_puenktlichkeit()
+{
+    $now = strtotime('2026-10-16 08:00:00 Europe/Berlin'); // Freitag
+    $e = function ($versp, array $o = []) {
+        return array_merge(['zug' => '81817', 'linie' => 'RB71', 'ziel' => 'Hamburg Hbf', 'ab' => '', 'station' => 'APD', 'dir' => 'hin', 'plan' => '07:18',
+            'versp' => $versp, 'max' => $versp, 'ausfall' => false, 'teil' => '', 'gleis' => false], $o);
+    };
+    $logs = [];
+    // 34 Tage rueckwaerts ab gestern, jeder dritte verspaetet, Tag 5 faellt aus, Tag 7 Gleiswechsel
+    for ($i = 1; $i <= 34; $i++) {
+        $tag = date('Y-m-d', strtotime("2026-10-16 12:00:00 -$i days"));
+        $logs[$tag] = ['APD|hin|81817' => $e($i % 3 === 0 ? 9 : 1, ['ausfall' => $i === 5, 'gleis' => $i === 7])];
+    }
+    $logs['2026-10-16'] = [
+        'APD|hin|81817' => $e(0, ['plan' => '09:18']),                // heute, noch nicht abgefahren
+        'APD|hin|99999' => $e(20, ['zug' => '99999']),                // zu selten beobachtet
+        'AH|rueck|81817' => $e(0, ['station' => 'AH', 'dir' => 'rueck']),
+    ];
+    $z = zl_fahrten_rechnen($logs, 'APD', 'hin', $now);
+    t_eq(['81817'], array_map('strval', array_keys($z)), 'nur oft genug beobachtete Zuege, nur dieser Bahnhof und diese Richtung');
+    $z = $z['81817'];
+    t_eq(30, $z['fahrten'], 'juengste 30 Fahrten');
+    t_eq('2026-10-15', $z['bis'], 'heutige Fahrt vor der Abfahrt zaehlt nicht');
+    t_eq([1, 10, 19, 1], [$z['ausfall'], $z['spaet'], $z['puenktlich'], $z['gleis']], 'Ausfall, Verspaetung, puenktlich, Gleiswechsel');
+    t_eq(63, $z['quote'], 'Quote in Prozent');
+    t_eq(9, $z['max']['versp'], 'hoechste Verspaetung');
+    t_eq('ausfall', $z['liste'][25]['erg'], 'Liste aelteste zuerst, Tag 5 ist der fuenftletzte');
+    t_eq(null, $z['liste'][25]['versp'], 'Ausfall ohne Verspaetung');
+    t_eq(7, count($z['wochentage']), 'alle Wochentage mit Fahrten');
+    t_eq(true, zl_fahrt_vorbei('2026-10-16', $e(55, ['plan' => '07:10']), $now) === false, 'verspaetet noch nicht abgefahren');
+    t_eq(true, zl_fahrt_vorbei('2026-10-16', $e(55, ['plan' => '07:10', 'ausfall' => true]), $now), 'Ausfall zaehlt ab Planzeit');
+
+    // Datei-Cache je Bahnhof und Richtung
+    foreach ($logs as $tag => $eintraege) {
+        nordbahn_write_json(NB_ZUGLOG_DIR . '/' . $tag . '.json', $eintraege);
+    }
+    t_eq(30, zl_fahrt('APD', 'hin', '81817', $now, true)['fahrten'], 'zl_fahrt liest die Tageslogs');
+    t_eq(null, zl_fahrt('APD', 'hin', '12345', $now), 'unbekannter Zug aus dem Cache');
+    t_eq(true, is_file(NORDBAHN_CACHE_DIR . '/zugstat-fahrt-APD-hin.json'), 'Cache-Datei');
+    array_map('unlink', glob(NB_ZUGLOG_DIR . '/*.json') ?: []);
+    array_map('unlink', glob(NORDBAHN_CACHE_DIR . '/zugstat*.json') ?: []);
+}

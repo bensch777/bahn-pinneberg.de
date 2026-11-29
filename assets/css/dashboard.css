@@ -705,6 +705,45 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .zugliste__lage .cm-hinweis { margin-left: 6px; vertical-align: 1px; }
 .cm { margin: 10px 0 0; padding: 10px 12px 8px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .dep-lauf .cm { margin-left: 20px; }
+/* Puenktlichkeit je Fahrt in der aufgeklappten Fahrt (api/zugfahrt). Farben wie die Statistik:
+   puenktlich tritt grau zurueck, Verspaetung und Ausfall tragen die Farbe. */
+.pk { margin: 10px 0 0 20px; padding: 14px 14px 12px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.pk p { margin: 0; }
+.pk__kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pk__titel { margin: 0; font-size: 14px; font-weight: 700; }
+.pk__meta, .pk__h small, .pk__fuss { font-size: 12px; color: var(--muted); }
+.pk .pk__quote { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.pk__zahl { font-size: 36px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+.pk__wort { font-weight: 600; }
+.pk .pk__erkl { margin: 4px 0 10px; font-size: 13px; color: var(--muted); }
+.pk__balken { display: flex; gap: 3px; height: 10px; border-radius: 5px; overflow: hidden; }
+.pk__balken i { display: block; flex: 1 1 0; min-width: 4px; }
+.pk__balken .pk--ok, .pk__fahrten .pk--ok, .pk__wt i { background: var(--chart-ok); }
+.pk__balken .pk--sp, .pk__fahrten .pk--sp, .pk__wt-max i { background: var(--warning); }
+.pk__balken .pk--af, .pk__fahrten .pk--af { background: var(--critical); }
+.pk .pk__leg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.pk__leg span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; vertical-align: 1px; }
+.pk__leg .pk--ok::before { background: var(--chart-ok); }
+.pk__leg .pk--sp::before { background: var(--warning); }
+.pk__leg .pk--af::before { background: var(--critical); }
+.pk__leg b { margin-left: 2px; font-weight: 600; color: var(--ink); }
+.pk__kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 2px; }
+.pk__kpi { min-width: 0; padding: 9px 10px 8px; border-radius: 8px; background: var(--surface); }
+.pk__kpi small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk__kpi strong { display: block; margin: 1px 0; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.pk__kpi .pk__rot { color: var(--critical-text); }
+.pk__h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 16px 0 8px; font-size: 13px; font-weight: 600; }
+.pk__h small { font-weight: 400; }
+.pk__wt { display: grid; gap: 8px; align-items: end; height: 92px; }
+.pk__wt div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 12px; color: var(--muted); }
+.pk__wt i { display: block; width: 100%; margin: 3px 0; border-radius: 5px; }
+.pk__wt b { font-weight: 600; color: var(--ink); }
+.pk__wt .pk__wt-max { color: var(--ink); font-weight: 600; }
+.pk__fahrten { display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; }
+.pk__fahrten i { display: block; aspect-ratio: 1; border-radius: 3px; }
+.pk__fuss { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.pk__fuss a { color: var(--series); font-weight: 600; text-decoration: none; }
+.pk__fuss a:hover { text-decoration: underline; }
 .cm p { margin: 0; }
 .cm__aktiv { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .cm__meldung {

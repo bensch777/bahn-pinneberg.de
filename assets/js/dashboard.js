@@ -1084,7 +1084,6 @@
 				var pdSymbol = d.quelle !== 'hvv' && window.nbPendler ? window.nbPendler.zeilenSymbol(d.zug) : null;
 				if (pdSymbol) dest.appendChild(el('small', { class: 'dep__pd' }, [pdSymbol]));
 				if (d.hinweis) dest.appendChild(el('small', { text: d.hinweis }));
-				// Zuverlaessigkeit der letzten Tage, sobald der Zug oft genug beobachtet wurde
 				if (d.ersatz) {
 					var e = d.ersatz;
 					var eLate = e.verspaetung >= 3;
@@ -1155,7 +1154,7 @@
 				el('span', { class: 'lauf__gleis', text: h.gleis ? 'Gl. ' + h.gleis : '' })
 			]));
 		});
-		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, cmBlock(d), pdBlock(d)]);
+		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, cmBlock(d), pdBlock(d), pkBlock(d, key)]);
 	}
 
 	/**
@@ -1179,6 +1178,127 @@
 		var ab = Date.parse(d.zeit);
 		var erlaubt = !d.ausfall && !isNaN(ab) && ab - Date.now() <= 15 * 60000;
 		return window.nbPendler.zugBlock(d.zug, erlaubt, { bhf: heimatState.id, zugText: fmtClock(d.zeit) + ' ' + d.linie + ' → ' + d.ziel });
+	}
+
+	/* ---------- Puenktlichkeit je Fahrt (api/zugfahrt, aus dem Zuglog) ---------- */
+
+	// Je Fahrt einmal geholt: null = zu selten beobachtet, false = laedt; das Panel entsteht jede Minute neu
+	var pkCache = {};
+	var PK_STATION = { Hbf: 'AH', Altona: 'AA', Dammtor: 'ADF', Pinneberg: 'AP', Elmshorn: 'AEL' };
+	var PK_WT = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+	var PK_ERG = { puenktlich: 'pk--ok', spaet: 'pk--sp', ausfall: 'pk--af' };
+
+	/** Bahnhof und Schluessel, unter denen die Fahrt im Zuglog steht (wie zl_station und zl_merge). */
+	function pkSchluessel(d, key) {
+		var station = key === 'rueck' ? (PK_STATION[d.ab] || 'AH') : heimatState.id;
+		var zug = d.zug ? String(d.zug) : (d.quelle === 'hvv' && d.linie ? d.linie + ' ' + fmtClock(d.zeit_plan || d.zeit) : '');
+		return zug ? { station: station, dir: key === 'rueck' ? 'rueck' : 'hin', zug: zug } : null;
+	}
+
+	/** "12. Nov." oder mit Wochentag kurz "Do 12.11." (passt in die schmalen Kacheln). */
+	function pkTag(tag, mitWt) {
+		var dt = new Date(tag + 'T12:00:00');
+		if (isNaN(dt)) return tag;
+		if (mitWt) return PK_WT[dt.getDay() || 7] + ' ' + dt.getDate() + '.' + (dt.getMonth() + 1) + '.';
+		return dt.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+	}
+
+	function pkMin(n) {
+		return '+' + String(Math.round(n * 10) / 10).replace('.', ',') + ' Min';
+	}
+
+	/** Gestapelter Balken pünktlich/verspätet/ausgefallen, Breiten per CSSOM (CSP ohne Inline-Style). */
+	function pkBalken(z) {
+		var bar = el('div', { class: 'pk__balken', 'aria-hidden': 'true' });
+		['puenktlich', 'spaet', 'ausfall'].forEach(function (art) {
+			if (!z[art]) return;
+			var seg = el('i', { class: PK_ERG[art] });
+			seg.style.flexGrow = String(z[art]);
+			bar.appendChild(seg);
+		});
+		return bar;
+	}
+
+	function pkKpi(titel, wert, unten, cls) {
+		return el('div', { class: 'pk__kpi' }, [
+			el('small', { text: titel }), el('strong', { class: cls || '', text: wert }), el('small', { text: unten })
+		]);
+	}
+
+	/** Inhalt der Karte für eine ausgewertete Fahrt. */
+	function pkInhalt(z, d, key) {
+		var ort = 'in ' + (key !== 'rueck' ? heimatState.name : !d.ab || d.ab === 'Hbf' ? 'Hamburg Hbf' : d.ab);
+		var kinder = [
+			el('div', { class: 'pk__kopf' }, [el('h4', { class: 'pk__titel', text: 'Pünktlichkeit' }), el('span', { class: 'pk__meta', text: 'letzte ' + z.fahrten + ' Fahrten' })]),
+			el('p', { class: 'pk__quote' }, [el('span', { class: 'pk__zahl', text: z.quote + ' %' }), el('span', { class: 'pk__wort', text: 'pünktlich' })]),
+			el('p', { class: 'pk__erkl', text: 'unter 5 Min Verspätung bei Abfahrt ' + ort }),
+			pkBalken(z),
+			el('p', { class: 'pk__leg' }, [
+				el('span', { class: 'pk--ok' }, ['Pünktlich ', el('b', { text: String(z.puenktlich) })]),
+				el('span', { class: 'pk--sp' }, ['Verspätet ', el('b', { text: String(z.spaet) })]),
+				el('span', { class: 'pk--af' }, ['Ausgefallen ', el('b', { text: String(z.ausfall) })])
+			]),
+			el('div', { class: 'pk__kpis' }, [
+				pkKpi('Im Schnitt', pkMin(z.schnitt), 'Verspätung'),
+				z.max ? pkKpi('Maximal', pkMin(z.max.versp), pkTag(z.max.tag, true), z.max.versp >= 5 ? 'pk__rot' : '') : pkKpi('Maximal', '–', 'nur Ausfälle'),
+				pkKpi('Gleis', z.gleis + '×', 'gewechselt')
+			])
+		];
+		if (z.wochentage && z.wochentage.length > 1) {
+			var hoch = Math.max.apply(null, z.wochentage.map(function (w) { return w.schnitt; }));
+			var wt = el('div', { class: 'pk__wt', role: 'img', 'aria-label': 'Durchschnittliche Verspätung nach Wochentag: ' + z.wochentage.map(function (w) { return PK_WT[w.tag] + ' ' + pkMin(w.schnitt); }).join(', ') });
+			z.wochentage.forEach(function (w) {
+				var saeule = el('i');
+				saeule.style.height = Math.max(4, hoch > 0 ? Math.round(56 * w.schnitt / hoch) : 4) + 'px';
+				var spitze = hoch >= 1 && w.schnitt === hoch;
+				wt.appendChild(el('div', { class: spitze ? 'pk__wt-max' : '', 'aria-hidden': 'true' }, [
+					el('b', { text: String(Math.round(w.schnitt)) }), saeule, el('span', { text: PK_WT[w.tag] })
+				]));
+			});
+			wt.style.gridTemplateColumns = 'repeat(' + z.wochentage.length + ', 1fr)';
+			kinder.push(el('div', { class: 'pk__h' }, [el('span', { text: 'Nach Wochentag' }), el('small', { text: 'Ø Verspätung in Min' })]), wt);
+		}
+		var kacheln = el('div', { class: 'pk__fahrten' });
+		z.liste.forEach(function (f) {
+			var text = pkTag(f.tag, true) + ': ' + (f.erg === 'ausfall' ? 'ausgefallen' : f.versp >= 1 ? pkMin(f.versp) : 'pünktlich');
+			kacheln.appendChild(el('i', { class: PK_ERG[f.erg], title: text }));
+		});
+		kinder.push(
+			el('div', { class: 'pk__h' }, [el('span', { text: 'Letzte ' + z.liste.length + ' Fahrten' }), el('small', { text: 'älteste → neueste' })]),
+			kacheln,
+			el('div', { class: 'pk__fuss' }, [
+				el('span', { text: pkTag(z.von) + ' bis ' + pkTag(z.bis) }),
+				el('a', { href: urls.root + 'statistik/?bhf=' + encodeURIComponent(heimatState.id), text: 'Zur Statistik →' })
+			])
+		);
+		return kinder;
+	}
+
+	/** Karte unter dem Laufweg; erscheint erst, wenn die Fahrt oft genug beobachtet wurde. */
+	function pkBlock(d, key) {
+		var s = pkSchluessel(d, key);
+		if (!s || !window.fetch) return null;
+		var k = s.station + '|' + s.dir + '|' + s.zug;
+		var box = el('section', { class: 'pk', 'data-pk': k, 'aria-label': 'Pünktlichkeit dieser Fahrt' });
+		box.hidden = true;
+		function fuellen(z) {
+			document.querySelectorAll('.pk[data-pk="' + k.replace(/"/g, '') + '"]').forEach(function (b) {
+				if (!z) { b.hidden = true; return; }
+				b.textContent = '';
+				pkInhalt(z, d, key).forEach(function (c) { b.appendChild(c); });
+				b.hidden = false;
+			});
+		}
+		if (pkCache[k] !== undefined) {
+			if (pkCache[k]) setTimeout(function () { fuellen(pkCache[k]); }, 0);
+			return box;
+		}
+		pkCache[k] = false;
+		holen(urls.root + 'api/zugfahrt?station=' + encodeURIComponent(s.station) + '&dir=' + s.dir + '&zug=' + encodeURIComponent(s.zug), { headers: { 'Accept': 'application/json' } })
+			.then(function (res) { return res.json(); })
+			.then(function (r) { pkCache[k] = r && r.ok && r.fahrt ? r.fahrt : null; fuellen(pkCache[k]); })
+			.catch(function () { delete pkCache[k]; });
+		return box;
 	}
 
 	/** Kasten "Von Pendlern" unter den aktuellen Meldungen der Startseite, hoechstens drei. */
