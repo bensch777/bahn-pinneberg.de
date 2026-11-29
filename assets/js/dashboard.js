@@ -1504,7 +1504,7 @@
 	// Bahnhof). Die Richtung (richtungState) sagt, ob es von l nach o (hin) oder zurueck geht.
 	var routeState = { l: 'APD', o: 'HH' };
 	var HAMBURG = {
-		HH: { name: 'Hamburg', sub: 'alle Bahnhöfe', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
+		HH: { name: 'Hamburg', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
 		AH: { name: 'Hamburg Hbf', kurz: 'Hbf', liste: 'nur Hamburg Hbf' },
 		ADF: { name: 'Dammtor', kurz: 'Dammtor', liste: 'nur Dammtor' },
 		AA: { name: 'Altona', kurz: 'Altona', liste: 'nur Altona' }
@@ -1618,7 +1618,6 @@
 		var b = el('b', {}, [el('span', { class: 'route__name', text: ortName(id) })]);
 		if (id === heimatState.id) b.appendChild(hausIcon());
 		btn.appendChild(b);
-		if (id === 'HH') btn.appendChild(el('small', { class: 'route__sub', text: HAMBURG.HH.sub }));
 		btn.setAttribute('aria-label', label + ': ' + ortName(id) + (id === heimatState.id ? ' (Mein Bahnhof)' : '') + ', ändern');
 	}
 
