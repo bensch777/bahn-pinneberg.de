@@ -4,7 +4,7 @@
  *
  * URL: /api/push (POST, JSON)
  *
- * Der n8n-Workflow "Nordbahn Dashboard Push" ruft diesen Endpunkt alle fuenf
+ * Der n8n-Workflow "Nordbahn Dashboard Push" ruft diesen Endpunkt alle zwei
  * Minuten auf und schickt im Header X-Nordbahn-Token den Wert, der hier als
  * NORDBAHN_PUSH_TOKEN in config.php hinterlegt ist (siehe
  * dev/config.example.php). Ohne passenden Token wird nichts angenommen.

@@ -52,6 +52,7 @@ const ABF_TIMEOUT    = 6;                            // Sekunden je Anfrage
 const ABF_ZUG_CACHE  = NORDBAHN_CACHE_DIR . '/zuege.json'; // Ursachen je Zugnummer
 const ABF_ZUG_TTL    = 300;                                 // Sekunden, die eine Ursache gilt
 const ABF_ZUG_MAX    = 16;                                  // Zugabfragen je Aufbereitung
+const ABF_TAFEL_MEMO = 45;                                  // Sekunden, die eine Tafel im Sammellauf fuer weitere Bahnhoefe gilt
 
 /**
  * Erreicht ein Zug mit diesem Ziel den Heimatbahnhof? Bis Elmshorn ja, sofern
@@ -189,6 +190,67 @@ function abf_fetch_many(array $urls, $fetch = 'abf_fetch')
         curl_close($ch);
     }
     curl_multi_close($mh);
+
+    return $out;
+}
+
+/** Prozessweiter Speicher fuer abf_tafeln_holen: an/aus, Tafeln je URL, Zahl der echten Abfragen. */
+function &abf_tafel_speicher()
+{
+    static $s = ['an' => false, 'tafeln' => [], 'abfragen' => 0];
+
+    return $s;
+}
+
+/**
+ * Schaltet das Merken der Tafeln ein oder aus (und leert den Speicher). Nur der
+ * Sammellauf (api/sammeln) schaltet es ein: Er baut alle Heimatbahnhoefe
+ * nacheinander, und Hbf, Altona, Dammtor (dazu Pinneberg, Elmshorn) muessen
+ * dabei nur einmal geholt werden statt fuer jeden Bahnhof neu.
+ */
+function abf_tafel_memo($an)
+{
+    $s = &abf_tafel_speicher();
+    $s = ['an' => (bool) $an, 'tafeln' => [], 'abfragen' => 0];
+}
+
+/** Zahl der Tafeln, die seit abf_tafel_memo() wirklich abgefragt wurden. */
+function abf_tafel_abfragen()
+{
+    return abf_tafel_speicher()['abfragen'];
+}
+
+/**
+ * Holt Abfahrtstafeln wie abf_fetch_many. Mit eingeschaltetem Merken kommen
+ * Tafeln, die vor weniger als ABF_TAFEL_MEMO Sekunden erfolgreich geholt wurden,
+ * aus dem Speicher, auch Fehler (null).
+ */
+function abf_tafeln_holen(array $urls, $fetch = 'abf_fetch', $now = null)
+{
+    $s = &abf_tafel_speicher();
+    if (!$s['an']) {
+        return abf_fetch_many($urls, $fetch);
+    }
+    $now = $now ?? time();
+    $out = [];
+    $fehlt = [];
+    foreach (array_values(array_unique($urls)) as $url) {
+        $m = $s['tafeln'][$url] ?? null;
+        if ($m !== null && $now - $m['t'] < ABF_TAFEL_MEMO) {
+            $out[$url] = $m['body'];
+        } else {
+            $fehlt[] = $url;
+        }
+    }
+    if ($fehlt) {
+        $s['abfragen'] += count($fehlt);
+        foreach (abf_fetch_many($fehlt, $fetch) as $url => $body) {
+            // Auch Fehler merken: Ist der Monitor gestoert, fragt ein Lauf jede Tafel
+            // nur einmal statt fuer jeden Bahnhof erneut
+            $out[$url] = $body;
+            $s['tafeln'][$url] = ['t' => $now, 'body' => $body];
+        }
+    }
 
     return $out;
 }
@@ -758,7 +820,7 @@ function abf_build($fetch = 'abf_fetch', $heimat = NORDBAHN_HEIMAT_DEFAULT, ?Dat
 
     // Alle vier Tafeln auf einmal holen (Heimat, Hbf, Altona, Dammtor)
     $starts = abf_startbahnhoefe($heimat);
-    $tafeln = abf_fetch_many(array_map('abf_url', array_merge([$heimat], array_keys(ABF_STADT), [ABF_DAMMTOR], array_keys($starts))), $fetch);
+    $tafeln = abf_tafeln_holen(array_map('abf_url', array_merge([$heimat], array_keys(ABF_STADT), [ABF_DAMMTOR], array_keys($starts))), $fetch);
 
     $hin = [];
     $xml = $tafeln[abf_url($heimat)] ?? null;
