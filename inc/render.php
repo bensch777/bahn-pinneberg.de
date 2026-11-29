@@ -1340,8 +1340,13 @@ function nb_render_s3_ankunft(array $d)
 
     $ort = ($an['name'] ?? '') === ($d['ziel'] ?? '') ? '' : ($an['name'] ?? '') . ' ';
 
-    return '<small class="dep__an">an ' . nb_e($ort) . nb_e((new DateTime('@' . (int) ($late ? $ist : $zeit)))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('H:i'))
-        . ($late ? ' <span class="dep__an-spaet">(+' . (int) $an['verspaetung'] . ')</span>' : '') . '</small>';
+    $hm = function ($ts) {
+        return nb_e((new DateTime('@' . (int) $ts))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('H:i'));
+    };
+
+    // verspaetet: erwartete Ankunft rot, die Planzeit durchgestrichen dahinter (wie ankunftSpaet im Script)
+    return '<small class="dep__an">an ' . nb_e($ort)
+        . ($late ? '<span class="dep__an-spaet">' . $hm($ist) . '</span>&nbsp;<s class="dep__an-plan">' . $hm($zeit) . '</s>' : $hm($zeit)) . '</small>';
 }
 
 /** S3-Abfahrten ab Pinneberg als Zeilen der Abfahrtstafel (wie renderS3 im Script). */
@@ -1360,8 +1365,12 @@ function nb_render_s3_abfahrten(array $liste, $ab = 'Pinneberg')
             $next = true;
         }
         $zeit = nb_ts($d['zeit'] ?? '');
-        $html .= '<li class="' . $cls . '"><span class="dep__dot"></span><div class="dep__time">' . nb_e($zeit ? nb_fmt_uhr($zeit) : '--:--')
-            . (!empty($d['ausfall']) ? '<small>fällt aus</small>' : ($late ? '<small>+' . (int) $d['delay_min'] . ' → ' . nb_e(nb_fmt_uhr(nb_ts($d['ist']) ?? $zeit)) . '</small>' : '')) . '</div>'
+        $planText = nb_e($zeit ? nb_fmt_uhr($zeit) : '--:--');
+        // verspaetet: erwartete Zeit gross und rot, die Planzeit durchgestrichen mit "+5" darunter (wie zeitSpaet im Script)
+        $zeitHtml = $late
+            ? '<span class="dep__ist">' . nb_e(nb_fmt_uhr(nb_ts($d['ist']) ?? $zeit)) . '</span><small class="dep__plan"><s>' . $planText . '</s>&nbsp;<b>+' . (int) $d['delay_min'] . '</b></small>'
+            : $planText . (!empty($d['ausfall']) ? '<small>fällt aus</small>' : '');
+        $html .= '<li class="' . $cls . '"><span class="dep__dot"></span><div class="dep__time">' . $zeitHtml . '</div>'
             . '<div class="dep__line">' . nb_render_linie($d['linie'] ?? 'S3') . '</div>'
             . '<div class="dep__dest"><span class="dep__ziel">' . nb_e($d['ziel'] ?? '') . '</span>' . nb_render_s3_ankunft($d) . '</div>'
             . '<div class="dep__platform">' . (($d['gleis'] ?? '') !== '' ? 'Gl. ' . nb_e($d['gleis']) : '') . '</div></li>';
