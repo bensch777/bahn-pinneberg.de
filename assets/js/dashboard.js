@@ -1239,7 +1239,7 @@
 			var wt = el('div', { class: 'pk__wt', role: 'img', 'aria-label': 'Durchschnittliche Verspätung nach Wochentag: ' + z.wochentage.map(function (w) { return PK_WT[w.tag] + ' ' + pkMin(w.schnitt); }).join(', ') });
 			z.wochentage.forEach(function (w) {
 				var saeule = el('i');
-				saeule.style.height = Math.max(4, hoch > 0 ? Math.round(56 * w.schnitt / hoch) : 4) + 'px';
+				saeule.style.height = Math.max(4, hoch > 0 ? Math.round(44 * w.schnitt / hoch) : 4) + 'px';
 				var spitze = hoch >= 1 && w.schnitt === hoch;
 				wt.appendChild(el('div', { class: spitze ? 'pk__wt-max' : '', 'aria-hidden': 'true' }, [
 					el('b', { text: String(Math.round(w.schnitt)) }), saeule, el('span', { text: PK_WT[w.tag] })
