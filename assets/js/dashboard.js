@@ -1210,22 +1210,28 @@
 	}
 
 	/** Inhalt der Karte für eine ausgewertete Fahrt. */
-	function pkInhalt(z, d, key) {
+	// Aufgeklappte Details je Fahrt, damit sie das minuetliche Neuzeichnen ueberstehen
+	var pkMehrOffen = {};
+
+	/** Inhalt der Karte: Quote und Balken immer, Kennzahlen, Wochentage und Fahrten zum Aufklappen. */
+	function pkInhalt(z, d, key, k) {
 		var ort = 'in ' + (key !== 'rueck' ? heimatState.name : !d.ab || d.ab === 'Hbf' ? 'Hamburg Hbf' : d.ab);
 		var kinder = [
 			el('div', { class: 'pk__kopf' }, [el('h4', { class: 'pk__titel', text: 'Pünktlichkeit' }), el('span', { class: 'pk__meta', text: 'letzte ' + z.fahrten + ' Fahrten' })]),
-			el('p', { class: 'pk__quote' }, [el('span', { class: 'pk__zahl', text: z.quote + ' %' }), el('span', { class: 'pk__wort', text: 'pünktlich' })]),
+			el('p', { class: 'pk__quote' }, [el('span', { class: 'pk__zahl', text: z.quote + '\u00a0%' }), el('span', { class: 'pk__wort', text: 'pünktlich' })]),
 			el('p', { class: 'pk__erkl', text: 'unter 5 Min Verspätung bei Abfahrt ' + ort }),
 			pkBalken(z),
 			el('p', { class: 'pk__leg' }, [
 				el('span', { class: 'pk--ok' }, ['Pünktlich ', el('b', { text: String(z.puenktlich) })]),
 				el('span', { class: 'pk--sp' }, ['Verspätet ', el('b', { text: String(z.spaet) })]),
 				el('span', { class: 'pk--af' }, ['Ausgefallen ', el('b', { text: String(z.ausfall) })])
-			]),
+			])
+		];
+		var mehr = [
 			el('div', { class: 'pk__kpis' }, [
 				pkKpi('Im Schnitt', pkMin(z.schnitt), 'Verspätung'),
 				z.max ? pkKpi('Maximal', pkMin(z.max.versp), pkTag(z.max.tag, true), z.max.versp >= 5 ? 'pk__rot' : '') : pkKpi('Maximal', '–', 'nur Ausfälle'),
-				pkKpi('Gleis', z.gleis + '×', 'gewechselt')
+				pkKpi('Ausfälle', z.ausfall + '×', 'von ' + z.fahrten, z.ausfall ? 'pk__rot' : '')
 			])
 		];
 		if (z.wochentage && z.wochentage.length > 1) {
@@ -1240,14 +1246,14 @@
 				]));
 			});
 			wt.style.gridTemplateColumns = 'repeat(' + z.wochentage.length + ', 1fr)';
-			kinder.push(el('div', { class: 'pk__h' }, [el('span', { text: 'Nach Wochentag' }), el('small', { text: 'Ø Verspätung in Min' })]), wt);
+			mehr.push(el('div', { class: 'pk__h' }, [el('span', { text: 'Nach Wochentag' }), el('small', { text: 'Ø Verspätung in Min' })]), wt);
 		}
 		var kacheln = el('div', { class: 'pk__fahrten' });
 		z.liste.forEach(function (f) {
 			var text = pkTag(f.tag, true) + ': ' + (f.erg === 'ausfall' ? 'ausgefallen' : f.versp >= 1 ? pkMin(f.versp) : 'pünktlich');
 			kacheln.appendChild(el('i', { class: PK_ERG[f.erg], title: text }));
 		});
-		kinder.push(
+		mehr.push(
 			el('div', { class: 'pk__h' }, [el('span', { text: 'Letzte ' + z.liste.length + ' Fahrten' }), el('small', { text: 'älteste → neueste' })]),
 			kacheln,
 			el('div', { class: 'pk__fuss' }, [
@@ -1255,6 +1261,12 @@
 				el('a', { href: urls.root + 'statistik/?bhf=' + encodeURIComponent(heimatState.id), text: 'Zur Statistik →' })
 			])
 		);
+		var details = el('details', { class: 'pk__mehr' }, [el('summary', { text: 'Mehr Details' })].concat(mehr));
+		details.open = !!pkMehrOffen[k];
+		details.addEventListener('toggle', function () {
+			if (details.open) pkMehrOffen[k] = true; else delete pkMehrOffen[k];
+		});
+		kinder.push(details);
 		return kinder;
 	}
 
@@ -1269,7 +1281,7 @@
 			document.querySelectorAll('.pk[data-pk="' + k.replace(/"/g, '') + '"]').forEach(function (b) {
 				if (!z) { b.hidden = true; return; }
 				b.textContent = '';
-				pkInhalt(z, d, key).forEach(function (c) { b.appendChild(c); });
+				pkInhalt(z, d, key, k).forEach(function (c) { b.appendChild(c); });
 				b.hidden = false;
 			});
 		}
