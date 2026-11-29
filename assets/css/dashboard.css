@@ -693,7 +693,7 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 	.lauf__zeit { padding-left: 18px; }
 }
 /* Puenktlichkeit je Fahrt in der aufgeklappten Fahrt (api/zugfahrt): puenktlich gruen, verspaetet gelb,
-   ausgefallen rot. Kennzahlen, Wochentage und Fahrten stehen in .pk__mehr zum Aufklappen. */
+   ausgefallen rot. Kennzahlen, Wochentage und Fahrten stehen in .pk__mehr, aufzuklappen ueber den Pfeil oben rechts (.pk__auf). */
 .pk { margin: 10px -8px 0; padding: 14px 14px 12px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
 .pk p { margin: 0; }
 .pk__kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -732,12 +732,17 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .pk__fuss { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .pk__fuss a { color: var(--series); font-weight: 600; text-decoration: none; }
 .pk__fuss a:hover { text-decoration: underline; }
-.pk__mehr { margin-top: 10px; border-top: 1px solid var(--line); }
-.pk__mehr summary { display: flex; justify-content: space-between; align-items: center; padding: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--series); cursor: pointer; list-style: none; }
-.pk__mehr summary::-webkit-details-marker { display: none; }
-.pk__mehr summary::after { content: ""; width: 7px; height: 7px; margin: 0 4px 3px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
-.pk__mehr[open] summary::after { margin-bottom: -2px; transform: rotate(-135deg); }
-.pk__mehr[open] summary { padding-bottom: 2px; }
+.pk__oben { position: relative; }
+.pk__kopf { padding-right: 22px; }
+.pk__auf { position: absolute; inset: -14px -14px -8px; width: auto; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
+.pk__auf:hover { background: color-mix(in srgb, var(--series) 6%, transparent); }
+.pk__auf:focus-visible { outline: 2px solid var(--series); outline-offset: -2px; }
+.pk__auf::after {
+	content: ''; position: absolute; right: 18px; top: 19px; width: 6px; height: 6px;
+	border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform 0.15s;
+}
+.pk__oben--offen .pk__auf::after { transform: rotate(-135deg); top: 22px; }
+.pk__mehr { margin-top: 14px; padding-top: 2px; border-top: 1px solid var(--line); }
 
 /* Pendlermeldungen (pendler.js): Kasten auf der Startseite und /aktuell/, Block in der aufgeklappten Fahrt, Dialog */
 .pd-start { margin-top: 10px; }
