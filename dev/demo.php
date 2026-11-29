@@ -595,6 +595,14 @@ function demo_seed($szenario, ?DateTime $now = null)
             zl_log($result, $bhf, $ts);
         }
     }
+    // Strecken zwischen zwei Bahnhoefen (Von/Nach frei gewaehlt), jede Paarung einmal
+    foreach (array_keys(NORDBAHN_BAHNHOEFE) as $ab) {
+        foreach (array_keys(NORDBAHN_BAHNHOEFE) as $nach) {
+            if ($ab !== $nach && ($result = abf_strecke_build($fetch, $ab, $nach, $now)) !== null) {
+                nordbahn_write_json(abf_cache_datei($ab, $nach), $result);
+            }
+        }
+    }
     foreach (array_keys(GF_STADT) as $stadt) {
         nordbahn_write_json(gf_cache_file($stadt), demo_s3($szenario, $now, $stadt));
     }

@@ -820,6 +820,7 @@
 	 * (nb_richtung_jetzt), das Script aendert nur noch etwas, wenn eine Wahl gemerkt ist.
 	 */
 	var richtungState = { wahl: null };
+	var routeBereit = false;        // Routenleiste erst nach initRoute neu beschriften
 	var RICHTUNG_KEY = 'nordbahn.richtung';      // { r: 'hin'|'rueck', t: Zeitpunkt der Wahl in ms }
 	var RICHTUNG_MAX_MS = 4 * 3600 * 1000;        // so lange gilt eine Wahl gegen die Tageszeit
 
@@ -863,6 +864,7 @@
 		Array.prototype.forEach.call(document.querySelectorAll('.richtung__tab'), function (b) {
 			b.setAttribute('aria-pressed', b.getAttribute('data-richtung') === r ? 'true' : 'false');
 		});
+		if (routeBereit) applyRoute();
 	}
 
 	function initRichtung() {
@@ -912,7 +914,10 @@
 		var lauf = d.lauf;
 		if (!lauf || lauf.length < 2 || d.ausfall) return null;
 		var h = null, i;
-		if (key === 'rueck') {
+		if (d.an_id) {
+			// Ziel ist ein bestimmter Hamburger Bahnhof (hamburgFilter): die Ankunft dort
+			for (i = 1; i < lauf.length; i++) { if (hhId(lauf[i].id, lauf[i].name) === d.an_id) { h = lauf[i]; break; } }
+		} else if (key === 'rueck' || istStrecke()) {
 			for (i = 1; i < lauf.length; i++) { if (lauf[i].heimat) { h = lauf[i]; break; } }
 		} else {
 			for (i = lauf.length - 1; i >= 1; i--) { if (!lauf[i].ausfall) { h = lauf[i]; break; } }
@@ -936,7 +941,7 @@
 		// Der Ort steht nur dabei, wenn er nicht schon in der Zeile steht: auf dem Rueckweg der
 		// Heimatbahnhof (ausser der Zug endet dort), Richtung Hamburg nur, wenn der Zug woanders
 		// ankommt als sein Ziel sagt
-		var nennen = key === 'rueck' ? an.name !== d.ziel : hamburgKurz(an.name) !== hamburgKurz(d.ziel) && !(d.teil && d.teil.art === 'endet');
+		var nennen = key === 'rueck' || istStrecke() ? an.name !== d.ziel : hamburgKurz(an.name) !== hamburgKurz(d.ziel) && !(d.teil && d.teil.art === 'endet');
 		var ort = nennen && an.name ? hamburgKurz(an.name) + ' ' : '';
 		var zeile = el('small', { class: 'dep__an', text: 'an ' + ort + (spaet ? an.ist : an.zeit) });
 		if (spaet) {
@@ -945,6 +950,84 @@
 			zeile.appendChild(el('span', { class: 'dep__an-spaet', text: '(+' + an.verspaetung + ')' }));
 		}
 		return zeile;
+	}
+
+	/* ---------- Bestimmter Hamburger Bahnhof als Ziel oder Start ---------- */
+
+	// Wohin bzw. woher eine Linie in Hamburg regulaer faehrt. Weicht ein Zug davon ab (umgeleitet
+	// nach Altona, Ersatz ab Altona), bleibt er auch bei "nur Hbf" in der Tafel, mit Hinweis.
+	var LINIE_HH = { RB61: 'AH', RB71: 'AH', RE7: 'AH', RE70: 'AH', RB60: 'AA', RE6: 'AA' };
+	var AB_HH = { Hbf: 'AH', Altona: 'AA', Dammtor: 'ADF' };
+
+	/** Hamburger Bahnhof (AH, ADF, AA) zu einer ID oder einem Namen, sonst ''. */
+	function hhId(id, name) {
+		if (id === 'AH' || id === 'ADF' || id === 'AA') return id;
+		var n = String(name || '');
+		if (id && id !== '') return '';
+		if (!/hamburg/i.test(n)) return '';
+		return /altona/i.test(n) ? 'AA' : /dammtor/i.test(n) ? 'ADF' : /hbf|hauptbahnhof/i.test(n) ? 'AH' : '';
+	}
+
+	/** Regulaerer Hamburger Bahnhof der Linie; Dammtor liegt auf dem Weg der Hbf-Linien. */
+	function linieBedient(linie, h) {
+		var reg = LINIE_HH[String(linie || '').replace(/\s+/g, '').toUpperCase()] || '';
+		return reg === h || (h === 'ADF' && reg === 'AH');
+	}
+
+	/** Haelt der Zug laut Laufweg am Hamburger Bahnhof h? null ohne Laufweg. */
+	function laufErreicht(d, h) {
+		if (!d.lauf || d.lauf.length < 2) return null;
+		for (var i = 1; i < d.lauf.length; i++) {
+			if (hhId(d.lauf[i].id, d.lauf[i].name) === h) return !d.lauf[i].ausfall;
+		}
+		return false;
+	}
+
+	function kopie(d, extra) {
+		var o = {};
+		Object.keys(d).forEach(function (k) { o[k] = d[k]; });
+		Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
+		return o;
+	}
+
+	/**
+	 * Zeilen fuer einen bestimmten Hamburger Bahnhof (Strecke "nur Hbf" usw.). Richtung Hamburg
+	 * bleiben Zuege, die dort halten; Zuege einer Linie, die sonst dorthin faehrt, heute aber
+	 * woanders endet, bleiben mit Hinweis "nur bis Altona" (um). Aus Hamburg bleiben Zuege ab
+	 * diesem Bahnhof; ab Dammtor zaehlt der Halt der Hbf-Zuege, dessen Zeit die Zeile bekommt.
+	 * Zuege, die unterwegs beginnen oder enden, bleiben immer: das ist Stoerungsinfo.
+	 */
+	function hamburgFilter(deps, key) {
+		var h = routeState.o;
+		if (istStrecke() || h === 'HH') return deps;
+		var kurz = { AH: 'Hbf', ADF: 'Dammtor', AA: 'Altona' };
+		var out = [];
+		deps.forEach(function (d) {
+			if (key !== 'rueck') {
+				var zielH = hhId('', d.ziel);
+				var reicht = laufErreicht(d, h);
+				if (reicht === null) reicht = zielH === h || (h === 'ADF' && zielH === 'AH');
+				if (d.teil && d.teil.art === 'endet' && !d.ausfall) { if (linieBedient(d.linie, h) || zielH === h) out.push(d); return; }
+				if (reicht) { out.push(h === 'ADF' ? kopie(d, { an_id: 'ADF' }) : d); return; }
+				if (linieBedient(d.linie, h)) { out.push(kopie(d, { um: zielH && zielH !== h ? 'nur bis ' + kurz[zielH] : '' })); }
+				return;
+			}
+			var ab = AB_HH[d.ab] || '';
+			if (!ab) { out.push(d); return; } // beginnt unterwegs (Pinneberg, Elmshorn)
+			if (ab === h) { out.push(d); return; }
+			if (h === 'ADF' && ab === 'AH' && d.dammtor) {
+				var dt = d.dammtor;
+				out.push(kopie(d, {
+					zeit: dt.zeit, ist: dt.ist, verspaetung: dt.verspaetung, gleis: dt.gleis, gleis_plan: dt.gleis_plan,
+					ausfall: d.ausfall || dt.ausfall, ab: 'Dammtor', pk_ab: 'Hbf', dammtor: null,
+					hinweis: dt.ausfall && !d.ausfall ? 'Hält heute nicht am Dammtor' + (d.hinweis ? '. ' + d.hinweis : '') : d.hinweis
+				}));
+				return;
+			}
+			// Startet heute an einem anderen Hamburger Bahnhof als sonst (Ersatz ab Altona)
+			if (linieBedient(d.linie, h) && ab !== 'ADF') out.push(kopie(d, { um: 'nur ab ' + d.ab }));
+		});
+		return out;
 	}
 
 	function renderDepartures(result) {
@@ -976,7 +1059,7 @@
 		var ausfaelle = 0, verspaetet = 0;
 		var regio = regioZeilen();
 		// Gemerkte Zuege dieses Bahnhofs (Einstellungen, "Meine Zuege"), einmal je Aufbau gelesen
-		var meine = meineZuege().filter(function (z) { return z.heimat === heimatState.id; });
+		var meine = istStrecke() ? [] : meineZuege().filter(function (z) { return z.heimat === tafelState.id; });
 		Array.prototype.forEach.call(boards, function (b) {
 			var key = b.getAttribute('data-richtung');
 			var list = b.querySelector('.board__list');
@@ -987,7 +1070,12 @@
 				else if (d.verspaetung >= 5) verspaetet++;
 			});
 			if (regio && regio[key] && regio[key].length) deps = mischeRegio(deps, regio[key]);
+			deps = hamburgFilter(deps, key);
 			clear(list);
+			if (result.direkt === false) {
+				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine direkte Verbindung, Umstieg in Elmshorn.' })]));
+				return;
+			}
 			if (!deps.length) {
 				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine Abfahrt in den nächsten zwei Stunden.' })]));
 				return;
@@ -1040,8 +1128,9 @@
 					dest.appendChild(el('small', { class: 'dep__ersatz', text: 'Startet heute erst in ' + d.teil.name
 						+ (d.zeit_plan ? ', planmäßig ' + fmtClock(d.zeit_plan) + ' ab ' + d.ab : '') }));
 				} else if (d.ab) {
-					// Rueckrichtung: der Startbahnhof ist die wichtige Information, Altona faellt auf
-					dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(d.ab), text: 'ab ' + d.ab }));
+					// Rueckrichtung: der Startbahnhof ist die wichtige Information, Altona faellt auf;
+					// startet der Zug heute an einem anderen Hamburger Bahnhof als gewaehlt, warnt der Chip
+					dest.appendChild(el('span', { class: 'dep__ab' + (d.um ? ' dep__ab--teil' : bahnhofClass(d.ab)), text: d.um || 'ab ' + d.ab }));
 					dest.appendChild(document.createTextNode(' '));
 					dest.appendChild(el('span', { class: 'dep__ziel', text: d.ziel }));
 				} else if (d.teil && d.teil.art === 'endet' && !d.ausfall) {
@@ -1054,7 +1143,8 @@
 				} else {
 					// Hinrichtung: das Hamburger Ziel als Chip, gleiche Farben wie die Startbahnhoefe
 					var zielKurz = /altona/i.test(d.ziel) ? 'Altona' : /dammtor/i.test(d.ziel) ? 'Dammtor' : /hbf|hauptbahnhof/i.test(d.ziel) ? 'Hbf' : '';
-					if (zielKurz) dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(zielKurz), text: 'nach ' + zielKurz }));
+					if (d.um) dest.appendChild(el('span', { class: 'dep__ab dep__ab--teil', text: d.um }));
+					else if (zielKurz) dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(zielKurz), text: 'nach ' + zielKurz }));
 					else dest.appendChild(el('span', { class: 'dep__ziel', text: d.ziel }));
 				}
 				// Ankunft in Hamburg bzw. zu Hause, direkt unter dem Ziel und vor allen Hinweisen
@@ -1174,9 +1264,12 @@
 
 	/** Bahnhof und Schluessel, unter denen die Fahrt im Zuglog steht (wie zl_station und zl_merge). */
 	function pkSchluessel(d, key) {
-		var station = key === 'rueck' ? (PK_STATION[d.ab] || 'AH') : heimatState.id;
 		var zug = d.zug ? String(d.zug) : (d.quelle === 'hvv' && d.linie ? d.linie + ' ' + fmtClock(d.zeit_plan || d.zeit) : '');
-		return zug ? { station: station, dir: key === 'rueck' ? 'rueck' : 'hin', zug: zug } : null;
+		if (!zug) return null;
+		// Strecke zwischen zwei Bahnhoefen: der Server sagt, wo das Zuglog die Fahrt kennt
+		if (istStrecke()) return d.pk ? { station: d.pk.station, dir: d.pk.dir, zug: zug } : null;
+		var station = key === 'rueck' ? (PK_STATION[d.pk_ab || d.ab] || 'AH') : tafelState.id;
+		return { station: station, dir: key === 'rueck' ? 'rueck' : 'hin', zug: zug };
 	}
 
 	/** "12. Nov." oder mit Wochentag kurz "Do 12.11." (passt in die schmalen Kacheln). */
@@ -1215,7 +1308,8 @@
 
 	/** Inhalt der Karte: Quote und Balken immer, Kennzahlen, Wochentage und Fahrten zum Aufklappen. */
 	function pkInhalt(z, d, key, k) {
-		var ort = 'in ' + (key !== 'rueck' ? heimatState.name : !d.ab || d.ab === 'Hbf' ? 'Hamburg Hbf' : d.ab);
+		var s = pkSchluessel(d, key);
+		var ort = 'in ' + (s && s.dir === 'hin' ? ortName(s.station) : !(d.pk_ab || d.ab) || (d.pk_ab || d.ab) === 'Hbf' ? 'Hamburg Hbf' : (d.pk_ab || d.ab));
 		var kinder = [
 			el('div', { class: 'pk__kopf' }, [el('h4', { class: 'pk__titel', text: 'Pünktlichkeit' }), el('span', { class: 'pk__meta', text: 'letzte ' + z.fahrten + ' Fahrten' })]),
 			el('p', { class: 'pk__quote' }, [el('span', { class: 'pk__zahl', text: z.quote + '\u00a0%' }), el('span', { class: 'pk__wort', text: 'pünktlich' })]),
@@ -1258,7 +1352,7 @@
 			kacheln,
 			el('div', { class: 'pk__fuss' }, [
 				el('span', { text: pkTag(z.von) + ' bis ' + pkTag(z.bis) }),
-				el('a', { href: urls.root + 'statistik/?bhf=' + encodeURIComponent(heimatState.id), text: 'Zur Statistik →' })
+				el('a', { href: urls.root + 'statistik/?bhf=' + encodeURIComponent(tafelState.id), text: 'Zur Statistik →' })
 			])
 		);
 		// Pfeil oben rechts wie beim Laufweg: die ganze obere Flaeche ist der Knopf
@@ -1363,13 +1457,13 @@
 	function regioMoeglich() {
 		var section = document.getElementById('abfahrten');
 		var ids = ((section && section.getAttribute('data-regio-bahnhoefe')) || '').split(' ');
-		return !!urls.regio && ids.indexOf(heimatState.id) !== -1;
+		return !!urls.regio && !istStrecke() && ids.indexOf(tafelState.id) !== -1;
 	}
 
 	/** Zeilen je Richtung fuer die Tafel, oder null, wenn keine dazugehoeren. */
 	function regioZeilen() {
 		var r = regioState.last;
-		if (!regioMoeglich() || !r || regioState.heimat !== heimatState.id || !r.richtungen) return null;
+		if (!regioMoeglich() || !r || regioState.heimat !== tafelState.id || !r.richtungen) return null;
 		return r.richtungen;
 	}
 
@@ -1384,11 +1478,11 @@
 
 	function refreshRegio() {
 		if (!regioMoeglich() || document.hidden || !window.fetch) return Promise.resolve();
-		var heimat = heimatState.id;
+		var heimat = tafelState.id;
 		return holen(urls.regio + '?bhf=' + encodeURIComponent(heimat), { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
 			.then(function (res) { return res.json(); })
 			.then(function (result) {
-				if (heimat !== heimatState.id) return;
+				if (heimat !== tafelState.id || !regioMoeglich()) return;
 				// Ein alter Stand (ok=false) bleibt stehen, solange er Zeilen hat; die Zeiten filtert mischeRegio
 				regioState.last = result && result.richtungen ? result : null;
 				regioState.heimat = heimat;
@@ -1397,62 +1491,331 @@
 			.catch(function () { /* Tafel bleibt Nordbahn */ });
 	}
 
-	/* ---------- Heimatbahnhof ---------- */
+	/* ---------- Heimatbahnhof und Strecke (Von/Nach) ---------- */
 
 	var HEIMAT_KEY = 'nordbahn.heimat';
+	var ROUTE_KEY = 'nordbahn.route';       // spontane Strecke { l, o, tag }, gilt bis Tagesende
+	var HAMBURG_KEY = 'nordbahn.hamburg';   // Hamburger Ende fuer den Heimatbahnhof: HH, AH, ADF oder AA
+	// Mein Bahnhof: Push, Meine Zuege, Statistik. Die Tafel kann davon abweichen (tafelState).
 	var heimatState = { id: 'APD', name: 'Prisdorf', ast: 'stamm' };
+	// Bahnhof der Strecke, dessen Abfahrten die Tafel zeigt (l der Strecke)
+	var tafelState = { id: 'APD', name: 'Prisdorf', ast: 'stamm' };
+	// Strecke: l ist ein Bahnhof der Nordbahn, o das andere Ende (Hamburg oder ein zweiter
+	// Bahnhof). Die Richtung (richtungState) sagt, ob es von l nach o (hin) oder zurueck geht.
+	var routeState = { l: 'APD', o: 'HH' };
+	var HAMBURG = {
+		HH: { name: 'Hamburg', sub: 'alle Bahnhöfe', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
+		AH: { name: 'Hamburg Hbf', kurz: 'Hbf', liste: 'nur Hamburg Hbf' },
+		ADF: { name: 'Dammtor', kurz: 'Dammtor', liste: 'nur Dammtor' },
+		AA: { name: 'Altona', kurz: 'Altona', liste: 'nur Altona' }
+	};
+	var bahnhofListe = [];
 
-	/** Liest die Auswahl aus dem Select; der Wert kommt aus localStorage oder der Vorgabe der Seite. */
+	function istHamburg(id) { return Object.prototype.hasOwnProperty.call(HAMBURG, id); }
+	function istStrecke() { return !istHamburg(routeState.o); }
+	function bahnhofInfo(id) {
+		for (var i = 0; i < bahnhofListe.length; i++) if (bahnhofListe[i].id === id) return bahnhofListe[i];
+		return null;
+	}
+	function ortName(id) { return istHamburg(id) ? HAMBURG[id].name : (bahnhofInfo(id) || { name: id }).name; }
+
+	function speicher(key, wert) {
+		try {
+			if (wert === null) localStorage.removeItem(key);
+			else localStorage.setItem(key, typeof wert === 'string' ? wert : JSON.stringify(wert));
+		} catch (e) { /* privater Modus: gilt bis zum Neuladen */ }
+	}
+	function speicherLesen(key) {
+		try { return localStorage.getItem(key); } catch (e) { return null; }
+	}
+
+	function hamburgVorgabe() {
+		var h = speicherLesen(HAMBURG_KEY);
+		return h && istHamburg(h) ? h : 'HH';
+	}
+	function routeVorgabe() { return { l: heimatState.id, o: hamburgVorgabe() }; }
+	function routeIstVorgabe() { return routeState.l === heimatState.id && istHamburg(routeState.o); }
+
+	/** Gemerkte spontane Strecke, nur am selben Tag; sonst Heimatbahnhof und Hamburg. */
+	function routeLesen() {
+		try {
+			var r = JSON.parse(speicherLesen(ROUTE_KEY) || 'null');
+			if (r && r.tag === tagKey(Date.now()) && bahnhofInfo(r.l) && (istHamburg(r.o) || (bahnhofInfo(r.o) && r.o !== r.l))) return { l: r.l, o: r.o };
+		} catch (e) { /* egal */ }
+		return routeVorgabe();
+	}
+
+	/**
+	 * Merkt die Strecke: Heimatbahnhof mit einem Hamburger Bahnhof bleibt dauerhaft (die
+	 * Wahl "nur Hbf" ist eine Vorliebe), alles andere ist spontan und gilt bis Tagesende.
+	 */
+	function routeSpeichern() {
+		if (routeIstVorgabe()) {
+			speicher(HAMBURG_KEY, routeState.o === 'HH' ? null : routeState.o);
+			speicher(ROUTE_KEY, null);
+		} else {
+			speicher(ROUTE_KEY, { l: routeState.l, o: routeState.o, tag: tagKey(Date.now()) });
+		}
+	}
+
+	function heimatSetzen(id) {
+		var b = bahnhofInfo(id) || { id: id, name: id, ast: 'stamm' };
+		heimatState = { id: b.id, name: b.name, ast: b.ast };
+	}
+	function tafelSetzen(id) {
+		var b = bahnhofInfo(id) || { id: id, name: id, ast: 'stamm' };
+		tafelState = { id: b.id, name: b.name, ast: b.ast };
+	}
+
+	/**
+	 * Mein Bahnhof. Auf der Startseite aus localStorage (gesetzt ueber die Auswahl oder in
+	 * den Einstellungen), in den Einstellungen ueber das Select dort.
+	 */
 	function initHeimat() {
 		var select = document.getElementById('heimat');
 		var section = document.getElementById('abfahrten');
-		if (!select) return;
-		var wanted = (section && section.getAttribute('data-heimat-default')) || select.getAttribute('data-heimat-default') || 'APD';
-		try { wanted = localStorage.getItem(HEIMAT_KEY) || wanted; } catch (e) { /* privater Modus */ }
-		if (select.querySelector('option[value="' + wanted + '"]')) select.value = wanted;
-		applyHeimat(select);
-		select.addEventListener('change', function () {
-			applyHeimat(select);
-			try { localStorage.setItem(HEIMAT_KEY, heimatState.id); } catch (e) { /* egal */ }
-			track('Bahnhof', { bahnhof: heimatState.name });
-			departuresState.last = null;
-			regioState.last = null;
-			// Der erste Stand am neuen Bahnhof ist keine Neuigkeit: Ausfaelle dort nicht ansagen oder melden
-			notifyPrimed.zug = false;
-			renderDepartures(null);
-			refreshDepartures();
-		});
-	}
-
-	function applyHeimat(select) {
-		var opt = select.options[select.selectedIndex];
-		heimatState = { id: select.value, name: opt ? opt.textContent : select.value, ast: opt ? opt.getAttribute('data-ast') || 'stamm' : 'stamm' };
-		var hin = document.getElementById('board-title-hin');
-		var rueck = document.getElementById('board-title-rueck');
-		if (hin) hin.textContent = heimatState.name + ' → Hamburg';
-		if (rueck) rueck.textContent = rueckTitel();
+		try { bahnhofListe = JSON.parse((section && section.getAttribute('data-bahnhoefe')) || '[]'); } catch (e) { bahnhofListe = []; }
+		if (select && !bahnhofListe.length) {
+			bahnhofListe = Array.prototype.map.call(select.options, function (o) { return { id: o.value, name: o.textContent, ast: o.getAttribute('data-ast') || 'stamm' }; });
+		}
+		var wanted = (section && section.getAttribute('data-heimat-default')) || (select && select.getAttribute('data-heimat-default')) || 'APD';
+		wanted = speicherLesen(HEIMAT_KEY) || wanted;
+		if (!bahnhofInfo(wanted)) wanted = 'APD';
+		heimatSetzen(wanted);
+		if (select) {
+			select.value = wanted;
+			select.addEventListener('change', function () {
+				heimatSetzen(select.value);
+				speicher(HEIMAT_KEY, heimatState.id);
+				track('Bahnhof', { bahnhof: heimatState.name });
+				meineHeimat();
+				pushSync();
+			});
+		}
 		meineHeimat();
 		pushSync();
 	}
 
-	/** Hinter Elmshorn faehrt nur noch ein Ast, davor beide. */
-	function rueckTitel() {
-		if (regioMoeglich()) return 'Hamburg → ' + heimatState.name;
-		return 'Hamburg → ' + (heimatState.ast === 'itzehoe' ? 'Itzehoe' : heimatState.ast === 'wrist' ? 'Wrist' : 'Wrist / Itzehoe');
+	/** Titel einer Tafel: hin von l nach o, rueck zurueck. */
+	function tafelTitel(key) {
+		var l = tafelState.name, o = ortName(routeState.o);
+		return key === 'rueck' ? o + ' → ' + l : l + ' → ' + o;
+	}
+
+	var HAUS_SVG = '<svg class="haus" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 1.5 7h2v7h3.5v-4h2v4h3.5V7h2z"/></svg>';
+
+	function hausIcon() {
+		var t = document.createElement('template');
+		t.innerHTML = HAUS_SVG;
+		return t.content.firstChild;
+	}
+
+	/** Ein Feld der Routenleiste fuellen: Beschriftung, Name, Haus fuer Mein Bahnhof, Hamburger Bahnhoefe. */
+	function routeFeld(btn, label, id) {
+		if (!btn) return;
+		clear(btn);
+		btn.appendChild(el('small', { text: label }));
+		var b = el('b', {}, [el('span', { class: 'route__name', text: ortName(id) })]);
+		if (id === heimatState.id) b.appendChild(hausIcon());
+		btn.appendChild(b);
+		if (id === 'HH') btn.appendChild(el('small', { class: 'route__sub', text: HAMBURG.HH.sub }));
+		btn.setAttribute('aria-label', label + ': ' + ortName(id) + (id === heimatState.id ? ' (Mein Bahnhof)' : '') + ', ändern');
+	}
+
+	/** Routenleiste, Tafeltitel und Heim-Chip auf die Strecke und Richtung bringen. */
+	function applyRoute() {
+		var r = aktuelleRichtung();
+		var von = r === 'rueck' ? routeState.o : routeState.l;
+		var nach = r === 'rueck' ? routeState.l : routeState.o;
+		routeFeld(document.getElementById('route-von'), 'Von', von);
+		routeFeld(document.getElementById('route-nach'), 'Nach', nach);
+		var hin = document.getElementById('board-title-hin');
+		var rueck = document.getElementById('board-title-rueck');
+		if (hin) hin.textContent = tafelTitel('hin');
+		if (rueck) rueck.textContent = tafelTitel('rueck');
+		var chip = document.getElementById('heim-chip');
+		if (chip) {
+			chip.hidden = routeIstVorgabe();
+			var span = chip.querySelector('span');
+			if (span) span.textContent = heimatState.name;
+			chip.setAttribute('aria-label', 'Zurück zu ' + heimatState.name);
+		}
+	}
+
+	/** Neue Strecke uebernehmen und die Tafel neu laden. */
+	function routeSetzen(l, o, r) {
+		var neuTafel = l !== routeState.l || o !== routeState.o;
+		routeState = { l: l, o: o };
+		tafelSetzen(l);
+		routeSpeichern();
+		if (r && r !== aktuelleRichtung()) {
+			richtungState.wahl = r;
+			richtungMerken(r);
+		}
+		orderBoards();
+		if (!neuTafel) return;
+		departuresState.last = null;
+		regioState.last = null;
+		// Der erste Stand der neuen Strecke ist keine Neuigkeit: Ausfaelle dort nicht ansagen oder melden
+		notifyPrimed.zug = false;
+		renderDepartures(null);
+		refreshDepartures();
+	}
+
+	/** Auswahl im Sheet: feld ist "von" oder "nach", id der gewaehlte Ort. Gleiches Ende tauscht. */
+	function routeWaehlen(feld, id) {
+		var r = aktuelleRichtung();
+		var von = r === 'rueck' ? routeState.o : routeState.l;
+		var nach = r === 'rueck' ? routeState.l : routeState.o;
+		if (feld === 'von') {
+			if (id === nach || (istHamburg(id) && istHamburg(nach))) nach = von;
+			von = id;
+		} else {
+			if (id === von || (istHamburg(id) && istHamburg(von))) von = nach;
+			nach = id;
+		}
+		if (istHamburg(von)) routeSetzen(nach, von, 'rueck');
+		else routeSetzen(von, nach, 'hin');
+		track('Strecke', { von: ortName(von), nach: ortName(nach) });
+	}
+
+	function routeTauschen() {
+		var r = aktuelleRichtung() === 'hin' ? 'rueck' : 'hin';
+		richtungState.wahl = r;
+		richtungMerken(r);
+		orderBoards();
+		var t = document.getElementById('route-tausch');
+		if (t) t.classList.toggle('is-gedreht');
+		track('Richtung', { richtung: r });
+	}
+
+	function routeZurueck() {
+		var v = routeVorgabe();
+		richtungState.wahl = null;
+		richtungMerken(richtungNachUhrzeit());
+		routeSetzen(v.l, v.o, null);
+		orderBoards();
+	}
+
+	/* Auswahl als Sheet (Handy) bzw. Fenster (Desktop) */
+	var sheetState = { el: null, feld: '', modus: '', zurueck: null };
+
+	function sheetSchliessen() {
+		var sh = sheetState.el;
+		if (!sh || sh.hidden) return;
+		sh.hidden = true;
+		document.documentElement.classList.remove('rsheet-offen');
+		Array.prototype.forEach.call(document.querySelectorAll('.route__feld'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+		if (sheetState.zurueck) { try { sheetState.zurueck.focus(); } catch (e) { /* egal */ } }
+	}
+
+	function sheetOption(text, id, gewaehlt, klasse, sub, haus) {
+		var b = el('button', { type: 'button', class: 'rsheet__opt' + (klasse ? ' ' + klasse : ''), role: 'menuitemradio', 'aria-checked': gewaehlt ? 'true' : 'false', 'data-id': id });
+		if (haus) b.appendChild(hausIcon());
+		b.appendChild(document.createTextNode(text));
+		if (sub) b.appendChild(el('small', { text: sub }));
+		return el('li', {}, [b]);
+	}
+
+	/** Inhalt des Sheets: Mein Bahnhof, Hamburg, Strecke; im Modus "heimat" nur die Strecke. */
+	function sheetFuellen() {
+		var panel = sheetState.el.querySelector('.rsheet__panel');
+		clear(panel);
+		var heimatModus = sheetState.modus === 'heimat';
+		var r = aktuelleRichtung();
+		var aktuell = heimatModus ? heimatState.id : (sheetState.feld === 'von') === (r !== 'rueck') ? routeState.l : routeState.o;
+		var titel = heimatModus ? 'Mein Bahnhof' : sheetState.feld === 'von' ? 'Von wo?' : 'Wohin?';
+		panel.appendChild(el('div', { class: 'rsheet__griff', 'aria-hidden': 'true' }));
+		panel.appendChild(el('div', { class: 'rsheet__kopf' }, [el('h3', { id: 'rsheet-h', text: titel }), el('button', { type: 'button', class: 'rsheet__zu', 'data-zu': '1', text: 'Fertig' })]));
+		if (!heimatModus) {
+			panel.appendChild(el('p', { class: 'rsheet__gruppe', text: 'Mein Bahnhof' }));
+			panel.appendChild(el('ul', { class: 'rsheet__liste', role: 'none' }, [sheetOption(heimatState.name, heimatState.id, aktuell === heimatState.id, '', '', true)]));
+			panel.appendChild(el('p', { class: 'rsheet__gruppe', text: 'Hamburg' }));
+			panel.appendChild(el('ul', { class: 'rsheet__liste', role: 'none' }, ['HH', 'AH', 'ADF', 'AA'].map(function (id) {
+				return sheetOption(HAMBURG[id].liste, id, aktuell === id, id === 'HH' ? '' : 'rsheet__opt--ein', id === 'HH' ? HAMBURG.HH.teile : '');
+			})));
+		}
+		panel.appendChild(el('p', { class: 'rsheet__gruppe', text: heimatModus ? 'Bahnhof wählen' : 'Strecke' }));
+		panel.appendChild(el('div', { class: 'rsheet__chips', role: 'none' }, bahnhofListe.filter(function (b) {
+			return heimatModus || b.id !== heimatState.id;
+		}).map(function (b) {
+			return el('button', { type: 'button', class: 'rsheet__chip', role: 'menuitemradio', 'aria-checked': aktuell === b.id ? 'true' : 'false', 'data-id': b.id, text: b.name });
+		})));
+		if (!heimatModus) {
+			panel.appendChild(el('div', { class: 'rsheet__fuss' }, [el('button', { type: 'button', class: 'rsheet__link', 'data-heimat': '1', text: 'Mein Bahnhof ändern' })]));
+		}
+	}
+
+	function sheetOeffnen(feld, modus) {
+		if (!sheetState.el) {
+			var sh = el('div', { class: 'rsheet' }, [
+				el('div', { class: 'rsheet__bg', 'data-zu': '1' }),
+				el('div', { class: 'rsheet__panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rsheet-h' })
+			]);
+			sh.hidden = true;
+			sh.addEventListener('click', function (e) {
+				var t = e.target.closest ? e.target.closest('[data-zu],[data-id],[data-heimat]') : null;
+				if (!t) return;
+				if (t.hasAttribute('data-zu')) { sheetSchliessen(); return; }
+				if (t.hasAttribute('data-heimat')) { sheetState.modus = 'heimat'; sheetFuellen(); return; }
+				var id = t.getAttribute('data-id');
+				if (sheetState.modus === 'heimat') {
+					heimatSetzen(id);
+					speicher(HEIMAT_KEY, id);
+					speicher(ROUTE_KEY, null);
+					track('Bahnhof', { bahnhof: heimatState.name });
+					meineHeimat();
+					pushSync();
+					sheetSchliessen();
+					routeZurueck();
+					return;
+				}
+				sheetSchliessen();
+				routeWaehlen(sheetState.feld, id);
+			});
+			sh.addEventListener('keydown', function (e) { if (e.key === 'Escape') sheetSchliessen(); });
+			document.body.appendChild(sh);
+			sheetState.el = sh;
+		}
+		sheetState.feld = feld;
+		sheetState.modus = modus || '';
+		sheetState.zurueck = document.getElementById(feld === 'von' ? 'route-von' : 'route-nach');
+		if (sheetState.zurueck) sheetState.zurueck.setAttribute('aria-expanded', 'true');
+		sheetFuellen();
+		sheetState.el.hidden = false;
+		document.documentElement.classList.add('rsheet-offen');
+		var fokus = sheetState.el.querySelector('[aria-checked="true"]') || sheetState.el.querySelector('.rsheet__zu');
+		if (fokus) fokus.focus();
+	}
+
+	function initRoute() {
+		routeState = routeLesen();
+		tafelSetzen(routeState.l);
+		// Spontane Strecke ohne Hamburg: die gewaehlte Richtung gilt (Pinneberg → Elmshorn bleibt so)
+		routeBereit = true;
+		applyRoute();
+		Array.prototype.forEach.call(document.querySelectorAll('.route__feld'), function (b) {
+			b.setAttribute('aria-expanded', 'false');
+			b.addEventListener('click', function () { sheetOeffnen(b.getAttribute('data-feld')); });
+		});
+		var t = document.getElementById('route-tausch');
+		if (t) t.addEventListener('click', routeTauschen);
+		var chip = document.getElementById('heim-chip');
+		if (chip) chip.addEventListener('click', function () { routeZurueck(); track('Strecke zurück', {}); });
 	}
 
 	function refreshDepartures() {
 		var section = document.getElementById('abfahrten');
 		if (!section || document.hidden || !window.fetch) return Promise.resolve();
-		var heimat = heimatState.id;
-		var url = urls.abfahrten + '?bhf=' + encodeURIComponent(heimat);
+		var bhf = routeState.l, nach = istStrecke() ? routeState.o : '';
+		var url = urls.abfahrten + '?bhf=' + encodeURIComponent(bhf) + (nach ? '&nach=' + encodeURIComponent(nach) : '');
 		refreshRegio();
 		var nr = ++departuresState.abruf;
 		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
 			.then(function (res) { return res.json(); })
 			.then(function (result) {
 				// inzwischen umgestellt oder neuer Abruf unterwegs: Antwort ist veraltet
-				if (heimat !== heimatState.id || nr !== departuresState.abruf) return;
+				if (bhf !== routeState.l || nach !== (istStrecke() ? routeState.o : '') || nr !== departuresState.abruf) return;
 				departuresState.last = result;
 				renderDepartures(result);
 				wegAnwenden(); // laedt bei Ausfall oder grosser Verspaetung zum Melden ein
@@ -1908,7 +2271,7 @@
 		});
 		var bekannt = {};
 		list.forEach(function (z) { z.nummern.forEach(function (n) { bekannt[n] = true; }); });
-		var tafel = departuresState.last && departuresState.last.heimat && departuresState.last.heimat.id === heimatState.id && departuresState.last.richtungen;
+		var tafel = departuresState.last && !departuresState.last.nach && departuresState.last.heimat && departuresState.last.heimat.id === heimatState.id && departuresState.last.richtungen;
 		((tafel && tafel[richtung]) || []).forEach(function (d) {
 			if (!d.zug || bekannt[d.zug] || d.ersatz_fuer) return;
 			bekannt[d.zug] = true;
@@ -2182,10 +2545,10 @@
 		['hin', 'rueck'].forEach(function (key) {
 			(result.richtungen[key] || []).slice(0, 6).forEach(function (d) {
 				if (!d.ausfall) return;
-				var richtung = key === 'hin' ? heimatState.name + ' → Hamburg' : rueckTitel();
+				var richtung = tafelTitel(key);
 				events.push({
 					mein: istMeiner(d, key),
-					id: 'zug:' + heimatState.id + ':' + (d.zug || d.linie + d.zeit),
+					id: 'zug:' + tafelState.id + (istStrecke() ? '>' + routeState.o : '') + ':' + (d.zug || d.linie + d.zeit),
 					ansage: 'Zugausfall: ' + d.linie + ' um ' + fmtClock(d.zeit) + ' Uhr ' + (d.ab ? 'ab ' + d.ab + ' ' : '') + 'nach ' + d.ziel + ' fällt aus',
 					title: 'Zugausfall ' + d.linie + ' um ' + fmtClock(d.zeit) + ' Uhr',
 					body: richtung + (d.ab ? ' ab ' + d.ab : '') + (d.hinweis ? '. ' + d.hinweis : '')
@@ -2423,6 +2786,7 @@
 		setInterval(orderBoards, 30000);
 		if (document.getElementById('abfahrten')) {
 			initHeimat();
+			initRoute();
 			renderDepartures(null);
 			refreshDepartures();
 			setInterval(refreshDepartures, DEPARTURES_MS);

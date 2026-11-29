@@ -1283,6 +1283,43 @@ function nb_richtung_jetzt($now = null)
     return (int) (new DateTime('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('G') >= 12 ? 'rueck' : 'hin';
 }
 
+/** Haus-Symbol fuer "Mein Bahnhof" (Routenleiste, Chip, Auswahl). */
+function nb_route_haus()
+{
+    return '<svg class="haus" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 1.5 7h2v7h3.5v-4h2v4h3.5V7h2z"/></svg>';
+}
+
+/** Bahnhoefe der Strecke fuer die Auswahl im Browser (id, name, ast), als JSON. */
+function nb_route_bahnhoefe()
+{
+    $out = [];
+    foreach (NORDBAHN_BAHNHOEFE as $id => $bhf) {
+        $out[] = ['id' => $id, 'name' => $bhf['name'], 'ast' => $bhf['ast']];
+    }
+
+    return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
+/**
+ * Routenleiste "Von ⇄ Nach" ueber den Tafeln. Der Server zeigt den Vorgabe-Bahnhof
+ * und Hamburg in der Richtung der Tageszeit; das Script setzt die gemerkte Strecke
+ * ein und oeffnet bei einem Tipp die Auswahl. Ohne JavaScript bleibt sie verborgen.
+ */
+function nb_render_route($heimat, $richtung)
+{
+    $heim = '<small>Von</small><b><span class="route__name">' . nb_e(NORDBAHN_BAHNHOEFE[$heimat]['name']) . '</span>' . nb_route_haus() . '</b>';
+    $hh = '<b><span class="route__name">Hamburg</span></b><small class="route__sub">alle Bahnhöfe</small>';
+    $von = $richtung === 'rueck' ? '<small>Von</small>' . $hh : $heim;
+    $nach = $richtung === 'rueck' ? str_replace('<small>Von</small>', '<small>Nach</small>', $heim) : '<small>Nach</small>' . $hh;
+    $tausch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>';
+
+    return '<div class="route" id="route" role="group" aria-label="Strecke">'
+        . '<button type="button" class="route__feld" id="route-von" data-feld="von" aria-haspopup="dialog">' . $von . '</button>'
+        . '<button type="button" class="route__tausch" id="route-tausch" aria-label="Start und Ziel tauschen">' . $tausch . '</button>'
+        . '<button type="button" class="route__feld" id="route-nach" data-feld="nach" aria-haspopup="dialog">' . $nach . '</button>'
+        . '</div>';
+}
+
 /** Klassen einer Tafelgruppe fuer die Richtung (wie orderBoards im Script). */
 function nb_boards_klasse($richtung)
 {
