@@ -776,12 +776,12 @@ function abf_parse($xml, DateTime $now, &$stand)
         $gleisNeu = preg_match('/^[0-9]+[a-z]?$/i', $wechsel) && $wechsel !== $gleisPlan ? $wechsel : '';
 
         $hinweise = [];
-        // "pünktlich, heute Gleis 7" oder "+ 4 Min": der Zeitteil ist schon in der
+        // "pünktlich, heute Gleis 7", "+ 4 Min" oder "vsl. +4min": der Zeitteil ist schon in der
         // Prognose-Minute, der Rest kann ein Hinweis sein. Den Gleiswechsel zeigt
         // die Tafel ueber das Gleisfeld, nicht als Text.
         $prognose = abf_text($row, 'prognose');
         $bus = abf_bool($row, 'sev') || abf_bool($row, 'istBus');
-        $rest = $ausfall ? '' : trim(preg_replace('/^(pünktlich|punktlich|\+?\s*\d+\s*min\.?)\s*[,;.]?\s*/iu', '', $prognose));
+        $rest = $ausfall ? '' : trim(preg_replace('/^(?:(?:vsl|ca)\.?\s*)?(pünktlich|punktlich|\+?\s*\d+\s*min\.?)\s*[,;.]?\s*/iu', '', $prognose));
         // Bei Bussen sagt die Prognose nur "Ersatzverkehr ist eingerichtet"; das steht
         // deutlicher als eigenes Merkmal (bus) und Hinweis
         if ($rest !== '' && !preg_match('/^heute\s+gleis/iu', $rest) && !($bus && preg_match('/ersatzverkehr/i', $rest))) {

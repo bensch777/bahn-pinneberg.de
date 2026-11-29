@@ -57,6 +57,17 @@ function test_verspaetung_mit_ursache()
     t_eq('Signalstörung', $z['hinweis'], 'Ursache aus der Zugauskunft, der Zeitteil der Prognose nicht');
 }
 
+function test_prognose_vsl_kein_hinweis()
+{
+    // Die Nordbahn schreibt die Prognose auch als "vsl. +4min"; die Zeit steht schon in der Zeitspalte
+    $r = t_build(t_standard([
+        'APD' => t_tafel('Prisdorf', [['zeit' => '10:18', 'zug' => '81871', 'prognose' => 'vsl. +4min', 'prognosemin' => 4]]),
+    ]));
+    $z = t_zeile($r, 'hin', '81871');
+    t_eq(4, $z['verspaetung'], 'Verspaetung in Minuten');
+    t_eq('', $z['hinweis'], 'vsl. +4min ist kein Hinweis');
+}
+
 function test_gleiswechsel()
 {
     $r = t_build(t_standard([
