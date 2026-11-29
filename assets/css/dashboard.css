@@ -677,8 +677,9 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .rsheet__chip { padding: 7px 12px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
 .rsheet__chip:hover { background: var(--line); }
 .rsheet__chip[aria-checked="true"] { background: var(--series); color: #fff; font-weight: 600; }
-.rsheet__fuss { padding: 14px 18px 0; }
-.rsheet__link { border: 0; background: transparent; color: var(--series); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.rsheet__gruppe--aktion { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rsheet__link { border: 0; background: transparent; color: var(--series); font: inherit; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; padding: 2px 0; }
+.rsheet__notiz { font-size: 13px; color: var(--muted); padding: 12px 18px 0; margin: 0; }
 .rsheet__opt:focus-visible, .rsheet__chip:focus-visible, .rsheet__link:focus-visible, .rsheet__zu:focus-visible { outline: 2px solid var(--series); outline-offset: -2px; }
 html.rsheet-offen { overflow: hidden; }
 

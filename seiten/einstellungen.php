@@ -1,6 +1,6 @@
 <?php
 /**
- * Einstellungen: Meine Zuege, Benachrichtigungen und Design, im Stil einer
+ * Einstellungen: Mein Bahnhof, Meine Zuege, Benachrichtigungen und Design, im Stil einer
  * Systemeinstellung (Karten mit Zeilen, Kippschalter, Segmente). Erreichbar
  * ueber das Zahnrad im Kopf jeder Seite. Alles liegt im
  * Browser, gemerkte Zuege zusaetzlich am Push-Abo; dashboard.js steuert die
@@ -57,19 +57,26 @@ $description = 'Meine Züge und Benachrichtigungen für Bahn-Pinneberg.de: Push-
 
 	<noscript><p class="notice">Die Einstellungen brauchen JavaScript.</p></noscript>
 
+	<section id="bahnhof" class="section" aria-labelledby="bahnhof-h">
+		<div class="card einst">
+			<h2 id="bahnhof-h" class="einst__label">Mein Bahnhof</h2>
+			<p class="einst__intro">Startpunkt der Abfahrten und Grundlage f&uuml;r Meine Z&uuml;ge und Benachrichtigungen. Spontan geht auf der Startseite auch ein anderer Bahnhof, ohne diesen zu &auml;ndern.</p>
+			<div class="einst__zeile">
+				<label class="einst__text" for="heimat">Bahnhof</label>
+				<select id="heimat" class="heimat__select" data-heimat-default="<?= $heimat ?>">
+<?php foreach (NORDBAHN_BAHNHOEFE as $id => $bhf): ?>
+					<option value="<?= $id ?>" data-ast="<?= $bhf['ast'] ?>"<?= $id === $heimat ? ' selected' : '' ?>><?= nb_e($bhf['name']) ?></option>
+<?php endforeach; ?>
+				</select>
+			</div>
+		</div>
+	</section>
+
 	<section id="meine" class="section" aria-labelledby="meine-h">
 		<div class="card einst">
 			<h2 id="meine-h" class="einst__label">Meine Z&uuml;ge</h2>
 			<p class="einst__intro">Push-Nachricht ab einer Stunde vor der Abfahrt, wenn dein Zug sp&auml;ter kommt, ausf&auml;llt, woanders abf&auml;hrt oder das Gleis wechselt.</p>
 			<div class="meine__neu">
-				<div class="einst__zeile">
-					<label class="einst__text" for="heimat">Bahnhof</label>
-					<select id="heimat" class="heimat__select" data-heimat-default="<?= $heimat ?>">
-<?php foreach (NORDBAHN_BAHNHOEFE as $id => $bhf): ?>
-						<option value="<?= $id ?>" data-ast="<?= $bhf['ast'] ?>"<?= $id === $heimat ? ' selected' : '' ?>><?= nb_e($bhf['name']) ?></option>
-<?php endforeach; ?>
-					</select>
-				</div>
 				<div class="segment" role="radiogroup" aria-label="Richtung">
 					<label class="segment__opt"><input type="radio" name="meine-richtung" value="hin" checked><span id="meine-label-hin"><?= nb_e($name) ?> &rarr; Hamburg</span></label>
 					<label class="segment__opt"><input type="radio" name="meine-richtung" value="rueck"><span id="meine-label-rueck">Hamburg &rarr; <?= nb_e($name) ?></span></label>
