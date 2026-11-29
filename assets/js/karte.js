@@ -393,7 +393,7 @@
 		return n;
 	}
 
-	/** Halteverlauf wie in der aufgeklappten Fahrt der Startseite: Soll vorn, Ist klein dahinter. */
+	/** Halteverlauf wie in der aufgeklappten Fahrt der Startseite: Soll vorn, verspaetet die Prognose rot vorn und das Soll durchgestrichen. */
 	function verlaufHtml(z, l) {
 		var naechster = l.status === 'unterwegs' ? l.nach : l.bei;
 		var idxNaechster = z._halte.indexOf(naechster);
@@ -407,9 +407,13 @@
 			var cls = 'lauf__halt' + (i === 0 ? ' lauf__halt--start' : '') + (weg ? ' lauf__halt--ausfall' : '')
 				+ (st.id === hb ? ' lauf__halt--heimat' : '') + (vorbei && !weg ? ' lauf__halt--vorbei' : '')
 				+ (st === naechster && l.status !== 'ziel' ? ' lauf__halt--jetzt' : '');
-			var zeit = el('span', { class: 'lauf__zeit', text: uhr(plan) || '–' });
+			// verspaetet: erwartete Zeit vorn (rot), die Planzeit durchgestrichen dahinter (wie die Tafel)
+			var spaet = !weg && ist && plan && st.verspaetung >= 3 && uhr(ist) !== uhr(plan);
+			var zeit = spaet
+				? el('span', { class: 'lauf__zeit' }, [el('span', { class: 'lauf__ist', text: uhr(ist) }), el('small', {}, [el('s', { text: uhr(plan) })])])
+				: el('span', { class: 'lauf__zeit', text: uhr(plan) || '–' });
 			if (weg) zeit.appendChild(el('small', { text: 'entfällt' }));
-			else if (ist && uhr(ist) !== uhr(plan)) zeit.appendChild(el('small', { class: st.verspaetung >= 3 ? 'lauf__spaet' : '', text: uhr(ist) }));
+			else if (!spaet && ist && uhr(ist) !== uhr(plan)) zeit.appendChild(el('small', { text: uhr(ist) }));
 			ol.appendChild(el('li', { class: cls }, [
 				zeit,
 				el('span', { class: 'lauf__punkt', 'aria-hidden': 'true' }),

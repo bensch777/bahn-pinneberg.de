@@ -298,7 +298,7 @@ function test_render_s3_html()
         ['zeit' => '2026-10-15T10:17:00+02:00', 'ist' => '2026-10-15T10:17:00+02:00', 'linie' => 'S3', 'ziel' => 'Stade', 'ab' => 'Pinneberg', 'delay_min' => 0, 'ausfall' => true, 'gleis' => ''],
         ['zeit' => '2026-10-15T10:11:00+02:00', 'ist' => '2026-10-15T10:11:00+02:00', 'linie' => 'S3', 'ziel' => 'Pinneberg', 'ab' => 'Hamburg Hbf', 'delay_min' => 0, 'ausfall' => false, 'gleis' => '14']];
     $html = nb_render_s3_abfahrten($liste);
-    t_contains('<li class="dep dep--late dep--next"><span class="dep__dot"></span><div class="dep__time">10:07 Uhr<small>+5 → 10:12 Uhr</small></div><div class="dep__line"><span class="linie linie--s3">S3</span></div><div class="dep__dest"><span class="dep__ziel">Stade</span></div><div class="dep__platform">Gl. 1</div></li>', $html, 'verspaetete Abfahrt mit Gleisspalte');
+    t_contains('<li class="dep dep--late dep--next"><span class="dep__dot"></span><div class="dep__time"><span class="dep__ist">10:12 Uhr</span><small class="dep__plan"><s>10:07 Uhr</s>&nbsp;<b>+5</b></small></div><div class="dep__line"><span class="linie linie--s3">S3</span></div><div class="dep__dest"><span class="dep__ziel">Stade</span></div><div class="dep__platform">Gl. 1</div></li>', $html, 'verspaetete Abfahrt mit Gleisspalte');
     t_contains('<li class="dep dep--cancelled"><span class="dep__dot"></span><div class="dep__time">10:17 Uhr<small>fällt aus</small></div>', $html, 'Ausfall');
     t_eq(false, strpos($html, 'Pinneberg</span>') !== false, 'Hbf-Zeilen nicht auf der Startseite');
     t_contains('Keine S3-Abfahrt in den nächsten 60 Minuten gemeldet.', nb_render_s3_abfahrten([]), 'leer');
@@ -479,8 +479,8 @@ function test_s3_ankunft_aus_dem_laufweg()
 function test_render_s3_ankunft()
 {
     $d = ['ziel' => 'Stade', 'ausfall' => false, 'an' => ['name' => 'Altona', 'zeit' => '2026-10-15T10:27:00+02:00', 'ist' => '2026-10-15T10:31:00+02:00', 'verspaetung' => 4, 'ausfall' => false]];
-    t_contains('an Altona 10:31', nb_render_s3_ankunft($d), 'Istzeit bei Verspaetung');
-    t_contains('(+4)', nb_render_s3_ankunft($d), 'Verspaetung dahinter');
+    t_contains('an Altona <span class="dep__an-spaet">10:31</span>', nb_render_s3_ankunft($d), 'Istzeit bei Verspaetung rot vorn');
+    t_contains('<s class="dep__an-plan">10:27</s>', nb_render_s3_ankunft($d), 'Planzeit durchgestrichen dahinter');
     $d = ['ziel' => 'Pinneberg', 'ausfall' => false, 'an' => ['name' => 'Pinneberg', 'zeit' => '2026-10-15T10:33:00+02:00', 'ist' => '2026-10-15T10:33:00+02:00', 'verspaetung' => 0, 'ausfall' => false]];
     t_contains('>an 10:33<', nb_render_s3_ankunft($d), 'Ziel nicht doppelt');
     t_eq('', nb_render_s3_ankunft(['ziel' => 'Stade', 'ausfall' => false, 'an' => null]), 'ohne Laufweg nichts');

@@ -726,6 +726,11 @@ html.rsheet-offen { overflow: hidden; }
 .dep__dammtor--ausfall { color: var(--critical-text) !important; font-weight: 600; }
 .dep--ersatz .dep__dot { background: var(--series-2); }
 .dep--cancelled .dep__time small { color: var(--critical-text); }
+/* Verspaetet: erwartete Zeit gross und rot, darunter die Planzeit durchgestrichen mit "+9" */
+.dep__time .dep__ist { color: var(--critical-text); font-weight: 700; }
+.dep--late .dep__time small.dep__plan { color: var(--muted); }
+.dep__plan s { text-decoration-thickness: 1.5px; }
+.dep__plan b { color: var(--critical-text); font-weight: 700; }
 .dep__line { font-weight: 700; font-size: 14px; color: var(--series); white-space: nowrap; }
 .dep__line small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .dep__dest { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -751,6 +756,7 @@ html.rsheet-offen { overflow: hidden; }
 /* S3: Ankunft am Ziel des Pendlers unter dem Fahrtziel */
 .dep__dest .dep__an { color: var(--ink-2); font-weight: 500; }
 .dep__an-spaet { color: var(--critical-text); font-weight: 600; }
+.dep__an-plan { color: var(--muted); font-weight: 500; text-decoration-thickness: 1.5px; }
 .dep__dest .dep__an--ausfall { color: var(--critical-text); font-weight: 600; }
 
 /* Laufweg je Fahrt: die ganze Zeile ist der Knopf, die Halte stehen darunter */
@@ -777,7 +783,8 @@ html.rsheet-offen { overflow: hidden; }
 }
 .lauf__zeit { padding-left: 20px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .lauf__zeit small { margin-left: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.lauf__zeit small.lauf__spaet { color: var(--critical-text); }
+.lauf__zeit .lauf__ist { color: var(--critical-text); }
+.lauf__zeit small s { text-decoration-thickness: 1.5px; }
 .lauf__punkt { position: relative; align-self: stretch; }
 .lauf__punkt::before { content: ''; position: absolute; left: 4px; top: -3px; bottom: -3px; width: 2px; background: var(--line); }
 .lauf__halt--start .lauf__punkt::before { top: 50%; }
@@ -1309,3 +1316,4 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 	.feedback-form textarea, .feedback-form input, .feedback-form select,
 	.heimat__select, .chip__select { font-size: 16px; }
 }
+

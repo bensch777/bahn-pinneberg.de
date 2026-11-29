@@ -932,6 +932,25 @@
 	 * Haelt der Zug heute nicht am Heimatbahnhof, steht das statt der Zeit da. Null, wenn es
 	 * nichts zu sagen gibt oder die Zeile die Ankunft schon nennt (endet heute vorzeitig).
 	 */
+	/**
+	 * Zeitspalte einer verspaeteten Abfahrt: gross und rot die erwartete Zeit, darunter die
+	 * Planzeit durchgestrichen mit "+9". So steht die Zeit, auf die es ankommt, ganz oben.
+	 */
+	function zeitSpaet(plan, ist, min) {
+		return el('div', { class: 'dep__time' }, [
+			el('span', { class: 'dep__ist', text: ist }),
+			el('small', { class: 'dep__plan' }, [el('s', { text: plan }), '\u00a0', el('b', { text: '+' + min })])
+		]);
+	}
+
+	/** "an Prisdorf 22:49 ~~22:40~~": erwartete Ankunft rot, die Planzeit durchgestrichen dahinter. */
+	function ankunftSpaet(zeile, ist, plan) {
+		zeile.appendChild(el('span', { class: 'dep__an-spaet', text: ist }));
+		zeile.appendChild(document.createTextNode('\u00a0'));
+		zeile.appendChild(el('s', { class: 'dep__an-plan', text: plan }));
+		return zeile;
+	}
+
 	function ankunftZeile(d, key) {
 		var an = ankunft(d, key);
 		if (!an) return null;
@@ -943,13 +962,8 @@
 		// ankommt als sein Ziel sagt
 		var nennen = key === 'rueck' || istStrecke() ? an.name !== d.ziel : hamburgKurz(an.name) !== hamburgKurz(d.ziel) && !(d.teil && d.teil.art === 'endet');
 		var ort = nennen && an.name ? hamburgKurz(an.name) + ' ' : '';
-		var zeile = el('small', { class: 'dep__an', text: 'an ' + ort + (spaet ? an.ist : an.zeit) });
-		if (spaet) {
-			// geschuetztes Leerzeichen: "(+14)" bricht auf dem Handy nicht allein in die naechste Zeile um
-			zeile.appendChild(document.createTextNode('\u00a0'));
-			zeile.appendChild(el('span', { class: 'dep__an-spaet', text: '(+' + an.verspaetung + ')' }));
-		}
-		return zeile;
+		var zeile = el('small', { class: 'dep__an', text: 'an ' + ort + (spaet ? '' : an.zeit) });
+		return spaet ? ankunftSpaet(zeile, an.ist, an.zeit) : zeile;
 	}
 
 	/* ---------- Bestimmter Hamburger Bahnhof als Ziel oder Start ---------- */
@@ -1088,10 +1102,9 @@
 				if (d.ersatz_fuer) cls += ' dep--ersatz';
 				if (!d.ausfall && !nextMarked) { cls += ' dep--next'; nextMarked = true; }
 
-				var time = el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
+				var time = late ? zeitSpaet(fmtClock(d.zeit), fmtClock(d.ist), d.verspaetung) : el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
 				if (d.ausfall) time.appendChild(el('small', { text: 'fällt aus' }));
-				else if (late) time.appendChild(el('small', { text: '+' + d.verspaetung + ' → ' + fmtClock(d.ist) }));
-				else {
+				else if (!late) {
 					var cd = fmtCountdown(d.ist || d.zeit);
 					if (cd) time.appendChild(el('small', { class: 'dep__countdown', text: cd }));
 				}
@@ -1157,15 +1170,10 @@
 				if (d.ersatz_fuer) {
 					dest.appendChild(el('small', { class: 'dep__ersatz', text: 'Ersatz für den ' + fmtClock(d.ersatz_fuer.zeit) + ' ab ' + d.ersatz_fuer.ab }));
 				}
-				if (d.dammtor && !d.ausfall && !(d.teil && d.teil.art === 'beginnt')) {
-					// Zuege ab Hbf halten drei Minuten spaeter am Dammtor
-					var dt = d.dammtor;
-					if (dt.ausfall) dest.appendChild(el('small', { class: 'dep__dammtor dep__dammtor--ausfall', text: 'Halt am Dammtor entfällt' }));
-					else {
-						var dtLate = dt.verspaetung >= 3;
-						dest.appendChild(el('small', { class: 'dep__dammtor', text: 'Dammtor ' + fmtClock(dtLate && dt.ist ? dt.ist : dt.zeit) + (dtLate ? ' (+' + dt.verspaetung + ')' : '')
-							+ (dt.gleis ? ', Gl.\u00a0' + dt.gleis + (dt.gleis_plan ? ' (statt ' + dt.gleis_plan + ')' : '') : '') }));
-					}
+				if (d.dammtor && d.dammtor.ausfall && !d.ausfall && !(d.teil && d.teil.art === 'beginnt')) {
+					// Zuege ab Hbf halten drei Minuten spaeter am Dammtor. Die Zeit dort steht im Laufweg
+					// (und mit "Von Dammtor" in der Tafel), hier nur, wenn der Halt entfaellt.
+					dest.appendChild(el('small', { class: 'dep__dammtor dep__dammtor--ausfall', text: 'Halt am Dammtor entfällt' }));
 				}
 				// Pendlermeldung zum Zug (pendler.js): nur ein Symbol, der Text steht in der aufgeklappten Fahrt
 				var pdSymbol = d.quelle !== 'hvv' && window.nbPendler ? window.nbPendler.zeilenSymbol(d.zug) : null;
@@ -1231,9 +1239,12 @@
 		teil.halte.forEach(function (h, i) {
 			var late = !h.ausfall && h.ist && h.verspaetung >= 3;
 			var cls = 'lauf__halt' + (h.heimat ? ' lauf__halt--heimat' : '') + (h.ausfall ? ' lauf__halt--ausfall' : '') + (i === 0 ? ' lauf__halt--start' : '');
-			var zeit = el('span', { class: 'lauf__zeit' }, [h.zeit || '–']);
+			// verspaetet: erwartete Zeit vorn (rot), die Planzeit durchgestrichen dahinter
+			var zeit = late
+				? el('span', { class: 'lauf__zeit' }, [el('span', { class: 'lauf__ist', text: h.ist }), el('small', {}, [el('s', { text: h.zeit })])])
+				: el('span', { class: 'lauf__zeit' }, [h.zeit || '–']);
 			if (h.ausfall) zeit.appendChild(el('small', { text: 'entfällt' }));
-			else if (h.ist && h.ist !== h.zeit) zeit.appendChild(el('small', { class: late ? 'lauf__spaet' : '', text: h.ist }));
+			else if (!late && h.ist && h.ist !== h.zeit) zeit.appendChild(el('small', { text: h.ist }));
 			ol.appendChild(el('li', { class: cls }, [
 				zeit,
 				el('span', { class: 'lauf__punkt', 'aria-hidden': 'true' }),
@@ -1878,9 +1889,8 @@
 			var late = !d.ausfall && d.delay_min >= 3;
 			var cls = 'dep' + (d.ausfall ? ' dep--cancelled' : late ? ' dep--late' : '');
 			if (!d.ausfall && !nextMarked) { cls += ' dep--next'; nextMarked = true; }
-			var time = el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
+			var time = late ? zeitSpaet(fmtClock(d.zeit), fmtClock(d.ist), d.delay_min) : el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
 			if (d.ausfall) time.appendChild(el('small', { text: 'fällt aus' }));
-			else if (late) time.appendChild(el('small', { text: '+' + d.delay_min + ' → ' + fmtClock(d.ist) }));
 			var cd = d.ausfall ? '' : fmtCountdown(d.ist || d.zeit);
 			if (cd) time.appendChild(el('small', { class: 'dep__countdown', text: cd }));
 			var dest = el('div', { class: 'dep__dest', title: d.ziel }, [el('span', { class: 'dep__ziel', text: d.ziel })]);
@@ -1891,9 +1901,8 @@
 				else {
 					var anLate = an.verspaetung >= 3 && an.ist;
 					var anOrt = d.ziel === an.name ? '' : an.name + ' '; // "Pinneberg, an 17:02" statt doppelt Pinneberg
-					var anEl = el('small', { class: 'dep__an', text: 'an ' + anOrt + fmtClock(anLate ? an.ist : an.zeit) });
-					if (anLate) { anEl.appendChild(document.createTextNode(' ')); anEl.appendChild(el('span', { class: 'dep__an-spaet', text: '(+' + an.verspaetung + ')' })); }
-					dest.appendChild(anEl);
+					var anEl = el('small', { class: 'dep__an', text: 'an ' + anOrt + (anLate ? '' : fmtClock(an.zeit)) });
+					dest.appendChild(anLate ? ankunftSpaet(anEl, fmtClock(an.ist), fmtClock(an.zeit)) : anEl);
 				}
 			}
 			var platform = el('div', { class: 'dep__platform', text: d.gleis ? 'Gl. ' + d.gleis : '' });
