@@ -501,6 +501,7 @@ function test_sbahn_strecke_alle_linien_mit_halt_am_ziel()
     // (andere Richtung). Der Laufweg der ersten Fahrt einer Linie entscheidet fuer alle
     // Fahrten dieser Linie und Richtung; ohne Budget kommt die Fahrzeit der ersten.
     @unlink(GF_SBAHN_KURS_CACHE);
+    @unlink(GF_SBAHN_GRUPPEN_CACHE);
     $dep = function ($linie, $ziel, $offset, $sid, $delay = 0) {
         return ['line' => ['name' => $linie, 'direction' => $ziel, 'origin' => 'X', 'id' => 'SBH:' . $linie . $ziel], 'timeOffset' => $offset, 'delay' => $delay, 'serviceId' => $sid, 'platform' => 'Gleis 2', 'station' => ['id' => 'Master:1', 'name' => 'Jungfernstieg']];
     };
@@ -546,11 +547,23 @@ function test_sbahn_strecke_alle_linien_mit_halt_am_ziel()
     t_eq(['SBAHN'], $calls[1][1]['serviceTypes'] ?? null, 'nur S-Bahnen angefragt');
     t_eq(false, array_key_exists('_kurs', $r[0]) || array_key_exists('_gruppe', $r[0]), 'interne Schluessel nicht in der Ausgabe');
 
+    // Gemerkte Gruppen: ohne Budget und ohne Laufwege trotzdem alle Zeilen mit Fahrzeit
+    $gruppen = [];
+    $budget = 5;
+    $cache = [];
+    gf_sbahn_richtung($fetch, t_now(), t_gf_zugang(), 'jungfernstieg', 'altona', $cache, $budget, $gruppen);
+    $budget = 0;
+    $cache = [];
+    $r = gf_sbahn_richtung($fetch, t_now(), t_gf_zugang(), 'jungfernstieg', 'altona', $cache, $budget, $gruppen);
+    t_eq(['S1', 'S3', 'S1'], array_column($r, 'linie'), 'Gruppen gemerkt: dieselben Linien ohne neue Laufwege');
+    t_eq(['10:10', '10:11'], [t_uhr($r[0]['an']['zeit']), t_uhr($r[0]['an']['ist'])], 'Ankunft aus der gemerkten Fahrzeit, Verspaetung der Abfahrt');
+
     $b = gf_sbahn_build('altona', 'jungfernstieg', $fetch, t_now(), t_gf_zugang());
     t_eq([true, 0, 3], [$b['ok'], count($b['richtungen']['hin']), count($b['richtungen']['rueck'])], 'hin ab Altona (hier leer), rueck ab Jungfernstieg');
     t_eq(null, gf_sbahn_build('altona', 'altona', $fetch, t_now(), t_gf_zugang()), 'gleiche Station ist keine Strecke');
     t_eq(false, gf_sbahn_paar('altona', 'elmshorn'), 'nur Stationen der Liste');
     @unlink(GF_SBAHN_KURS_CACHE);
+    @unlink(GF_SBAHN_GRUPPEN_CACHE);
 }
 
 function test_sbahn_halt_am_ziel_aus_laufweg()

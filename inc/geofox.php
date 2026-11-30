@@ -560,8 +560,10 @@ const GF_SBAHN_STATIONEN = [
 ];
 const GF_SBAHN_LINIE    = '/^S\d{1,2}$/i';  // S1, S2, S3, S5 …; AKN und RE zaehlen nicht
 const GF_SBAHN_PER_DIR  = 6;
-const GF_SBAHN_KURS_MAX = 16;                // Laufweg-Abfragen je Aufbereitung (beide Richtungen)
+const GF_SBAHN_KURS_MAX = 12;                // Laufweg-Abfragen je Richtung und Aufbereitung
+const GF_SBAHN_GRUPPEN_TTL = 21600;          // so lange gilt, ob eine Linie in eine Richtung am Ziel haelt (6 h)
 define('GF_SBAHN_KURS_CACHE', NORDBAHN_CACHE_DIR . '/geofox-sbahn-kurse.json');
+define('GF_SBAHN_GRUPPEN_CACHE', NORDBAHN_CACHE_DIR . '/geofox-sbahn-gruppen.json');
 
 /** Cache-Datei einer Strecke (l ist das Ende Richtung Pinneberg). */
 function gf_sbahn_cache_file($l, $o, $endung = 'json')
@@ -603,11 +605,13 @@ function gf_sbahn_an(array $lauf, array $ab, $ziel)
  * S-Bahn-Abfahrten an $von, die an $nach halten, in den naechsten GF_FENSTER_MIN
  * Minuten, hoechstens GF_SBAHN_PER_DIR. Jede S-Bahn-Linie zaehlt (S1, S2, S3, …).
  * Ob eine Fahrt am Ziel haelt, sagt ihr Laufweg (departureCourse). Fahrten derselben
- * Linie in dieselbe Richtung (Linien-ID und Ziel) verhalten sich gleich: Haelt die
- * erste nicht am Ziel, fallen alle weg; ist das Budget fuer Laufwege aufgebraucht,
- * bekommt die Fahrt die Fahrzeit der ersten. Null bei Netzfehler.
+ * Linie in dieselbe Richtung (Linien-ID und Ziel, eine "Gruppe") verhalten sich gleich;
+ * was eine Gruppe tut (haelt, Fahrzeit), merkt sich $gruppen GF_SBAHN_GRUPPEN_TTL
+ * Sekunden lang. So geht das Budget zuerst an Gruppen, die noch unbekannt sind (je ein
+ * Laufweg), und erst der Rest an Ankunftszeiten mit Echtzeit; ohne Budget bekommt eine
+ * Fahrt die gemerkte Fahrzeit und die Verspaetung der Abfahrt. Null bei Netzfehler.
  */
-function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, array &$kurse, &$budget)
+function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, array &$kurse, &$budget, array &$gruppen = [])
 {
     $a = GF_SBAHN_STATIONEN[$von];
     $b = GF_SBAHN_STATIONEN[$nach];
@@ -638,37 +642,49 @@ function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, a
         }
         $d['linie'] = strtoupper($d['linie']);
         $d['_kurs'] = gf_kurs_schluessel($raw);
-        $d['_gruppe'] = ($raw['line']['id'] ?? $d['linie']) . '|' . $d['ziel'];
+        $d['_gruppe'] = $von . '>' . $nach . '|' . ($raw['line']['id'] ?? $d['linie']) . '|' . $d['ziel'];
         $rows[] = $d;
     }
     usort($rows, function ($x, $y) {
         return strcmp($x['zeit'], $y['zeit']);
     });
     $einstieg = [$a['name'], $a['kurz'], $station['name'] ?? ''];
-    $gruppen = [];
+    $jetzt = $now->getTimestamp();
+    $ankunft = function ($d) use ($fetch, $zugang, &$kurse, &$budget, $einstieg, $b) {
+        $kurs = gf_regio_kurs($fetch, $zugang, $d, $kurse, $budget);
+        return $kurs ? gf_sbahn_an($kurs['lauf'], $einstieg, $b['name']) : null;
+    };
+    // 1. Unbekannte Gruppen klaeren: je Gruppe der Laufweg ihrer ersten Fahrt
+    foreach ($rows as $d) {
+        $g = $d['_gruppe'];
+        if (isset($gruppen[$g]) && $jetzt - (int) $gruppen[$g]['stand'] < GF_SBAHN_GRUPPEN_TTL) {
+            continue;
+        }
+        $an = $ankunft($d);
+        if ($an === false) {
+            $gruppen[$g] = ['haelt' => false, 'stand' => $jetzt];
+        } elseif ($an !== null) {
+            $gruppen[$g] = ['haelt' => true, 'fahrzeit' => strtotime($an['zeit']) - strtotime($d['zeit']), 'stand' => $jetzt];
+        }
+    }
+    // 2. Zeilen der Gruppen, die am Ziel halten, mit Ankunft
     $out = [];
     foreach ($rows as $d) {
         if (count($out) >= GF_SBAHN_PER_DIR) {
             break;
         }
-        $g = $d['_gruppe'];
-        if (($gruppen[$g]['haelt'] ?? null) === false) {
+        $gr = $gruppen[$d['_gruppe']] ?? null;
+        if (!$gr || empty($gr['haelt'])) {
             continue;
         }
-        $kurs = gf_regio_kurs($fetch, $zugang, $d, $kurse, $budget);
-        $an = $kurs ? gf_sbahn_an($kurs['lauf'], $einstieg, $b['name']) : null;
+        $an = $ankunft($d);
         if ($an === false) {
-            $gruppen[$g] = ['haelt' => false];
-            continue;
+            continue; // diese Fahrt endet heute vorher oder laesst den Halt aus
         }
-        if ($an !== null) {
-            $gruppen[$g] = ['haelt' => true, 'fahrzeit' => strtotime($an['zeit']) - strtotime($d['zeit'])];
-        } elseif (isset($gruppen[$g]['fahrzeit'])) {
-            $plan = (new DateTime($d['zeit']))->modify('+' . $gruppen[$g]['fahrzeit'] . ' seconds');
+        if ($an === null) {
+            $plan = (new DateTime($d['zeit']))->modify('+' . (int) $gr['fahrzeit'] . ' seconds');
             $ist = (clone $plan)->modify(($d['delay_min'] >= 0 ? '+' : '') . $d['delay_min'] . ' minutes');
             $an = ['zeit' => $plan->format('c'), 'ist' => $ist->format('c'), 'verspaetung' => $d['delay_min'], 'ausfall' => false];
-        } else {
-            continue; // unbekannt, ob die Fahrt am Ziel haelt: lieber weglassen
         }
         unset($d['_kurs'], $d['_gruppe']);
         $d['an'] = ['name' => $b['kurz']] + $an;
@@ -688,11 +704,22 @@ function gf_sbahn_build($l, $o, $fetch = null, ?DateTime $now = null, ?array $zu
     $kurse = nordbahn_read_json(GF_SBAHN_KURS_CACHE);
     $kurse = is_array($kurse) ? array_filter($kurse, 'gf_regio_kurs_gilt') : [];
     $vorher = count($kurse);
+    $gruppen = nordbahn_read_json(GF_SBAHN_GRUPPEN_CACHE);
+    $gruppen = is_array($gruppen) ? $gruppen : [];
+    $gruppenVorher = $gruppen;
+    // Je Richtung ein eigenes Budget: sonst bleibt fuer die Rueckrichtung nichts
     $budget = GF_SBAHN_KURS_MAX;
-    $hin = gf_sbahn_richtung($fetch, $now, $zugang, $l, $o, $kurse, $budget);
-    $rueck = gf_sbahn_richtung($fetch, $now, $zugang, $o, $l, $kurse, $budget);
-    if (count($kurse) !== $vorher || $budget < GF_SBAHN_KURS_MAX) {
+    $hin = gf_sbahn_richtung($fetch, $now, $zugang, $l, $o, $kurse, $budget, $gruppen);
+    $budget2 = GF_SBAHN_KURS_MAX;
+    $rueck = gf_sbahn_richtung($fetch, $now, $zugang, $o, $l, $kurse, $budget2, $gruppen);
+    if (count($kurse) !== $vorher || $budget < GF_SBAHN_KURS_MAX || $budget2 < GF_SBAHN_KURS_MAX) {
         nordbahn_write_json(GF_SBAHN_KURS_CACHE, array_filter($kurse, 'gf_regio_kurs_gilt'));
+    }
+    if ($gruppen !== $gruppenVorher) {
+        $jetzt = $now->getTimestamp();
+        nordbahn_write_json(GF_SBAHN_GRUPPEN_CACHE, array_filter($gruppen, function ($e) use ($jetzt) {
+            return is_array($e) && $jetzt - (int) ($e['stand'] ?? 0) < GF_SBAHN_GRUPPEN_TTL;
+        }));
     }
     if ($hin === null && $rueck === null) {
         return null;
