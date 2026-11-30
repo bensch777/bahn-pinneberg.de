@@ -21,10 +21,10 @@
 	'use strict';
 
 	var THEMEN = [
-		{ id: 'lage', text: 'Lage unterwegs', symbol: '📢', beispiel: 'Durchsage: Personen im Gleis bei Tornesch, Weiterfahrt in ca. 20 Min.' },
-		{ id: 'sev', text: 'Ersatzverkehr', symbol: '🚌', beispiel: 'SEV-Bus hält am ZOB Steig 4, nicht vor dem Bahnhof.' },
-		{ id: 'bahnhof', text: 'Am Bahnhof', symbol: '🚉', beispiel: 'Aufzug zu Gleis 2 außer Betrieb.' },
-		{ id: 'tipp', text: 'Tipp', symbol: '💡', beispiel: 'RE7 ab Elmshorn 7:42 hat noch Platz und ist schneller.' }
+		{ id: 'lage', text: 'Lage unterwegs', symbol: 'lage', beispiel: 'Durchsage: Personen im Gleis bei Tornesch, Weiterfahrt in ca. 20 Min.' },
+		{ id: 'sev', text: 'Ersatzverkehr', symbol: 'bus', beispiel: 'SEV-Bus hält am ZOB Steig 4, nicht vor dem Bahnhof.' },
+		{ id: 'bahnhof', text: 'Am Bahnhof', symbol: 'bahnhof', beispiel: 'Aufzug zu Gleis 2 außer Betrieb.' },
+		{ id: 'tipp', text: 'Tipp', symbol: 'tipp', beispiel: 'RE7 ab Elmshorn 7:42 hat noch Platz und ist schneller.' }
 	];
 	var THEMA = {};
 	THEMEN.forEach(function (t) { THEMA[t.id] = t; });
@@ -67,6 +67,28 @@
 			if (c !== null && c !== undefined) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
 		});
 		return node;
+	}
+
+	/* Icons in der Art der Kopfzeile: gefuellt, 24er Raster, Farbe aus dem Text */
+	var ICONS = {
+		lage: 'M18 11v2h4v-2h-4Zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61ZM20.4 5.6 19.2 4c-.99.74-2.24 1.68-3.2 2.4l1.2 1.6c.96-.72 2.21-1.65 3.2-2.4ZM4 9a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1v4h2v-4h1l5 3V6L8 9H4Zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34Z',
+		bus: 'M4 16c0 .88.39 1.67 1 2.22V20a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h8v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10Zm3.5 1a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3ZM18 11H6V6h12v5Z',
+		bahnhof: 'M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h2.23l2-2H14l2 2h2v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-3.58-4-8-4ZM7.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3.5-7H6V6h5v4Zm2 0V6h5v4h-5Zm3.5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z',
+		tipp: 'M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1Zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Z',
+		sprechblase: 'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2Z',
+		fahne: 'M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6Z',
+		plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z'
+	};
+	function icon(name, cls) {
+		var ns = 'http://www.w3.org/2000/svg';
+		var svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('class', cls || 'pd-icon');
+		svg.setAttribute('viewBox', '0 0 24 24');
+		svg.setAttribute('aria-hidden', 'true');
+		var path = document.createElementNS(ns, 'path');
+		path.setAttribute('d', ICONS[name] || '');
+		svg.appendChild(path);
+		return svg;
 	}
 
 	function uhr(iso) {
@@ -200,7 +222,7 @@
 		var box = el('div', { class: 'pd__aktionen' });
 		if (meta) box.appendChild(el('span', { class: 'pd__meta', text: meta }));
 		function knopf(text, cls, was, gedrueckt, label) {
-			var b = el('button', { type: 'button', class: 'pd__knopf ' + cls, 'aria-pressed': gedrueckt === null ? null : (gedrueckt ? 'true' : 'false'), 'aria-label': label || null, text: text });
+			var b = el('button', { type: 'button', class: 'pd__knopf ' + cls, 'aria-pressed': gedrueckt === null ? null : (gedrueckt ? 'true' : 'false'), 'aria-label': label || null }, [text]);
 			b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); aktion(m.id, was); });
 			return b;
 		}
@@ -212,7 +234,7 @@
 			box.appendChild(knopf('Stimmt noch' + (m.stimmt ? ' · ' + m.stimmt : ''), 'pd__knopf--ja', 'stimmt', meine === 'stimmt', 'Stimmt noch, ' + (m.stimmt === 1 ? 'einmal' : m.stimmt + '-mal') + ' bestätigt'));
 			box.appendChild(knopf('Nicht mehr', '', 'stimmt_nicht', meine === 'stimmt_nicht', 'Stimmt nicht mehr'));
 			// Fahne statt Wort: "Melden" hiesse auf dieser Seite auch "etwas schreiben"
-			var fahne = knopf('\u2691', 'pd__knopf--leise pd__knopf--fahne', 'unangemessen', meine === 'unangemessen', 'Als unpassend melden');
+			var fahne = knopf(icon('fahne'), 'pd__knopf--leise pd__knopf--fahne', 'unangemessen', meine === 'unangemessen', 'Als unpassend melden');
 			fahne.title = 'Als unpassend melden';
 			box.appendChild(fahne);
 		}
@@ -233,7 +255,7 @@
 			el('div', {}, [
 				el('p', { class: 'feed__kicker feed__kicker--pendler', text: 'Pendlermeldung · ungeprüft' }),
 				el('p', { class: 'feed__title' }, [
-					el('span', { class: 'pd__symbol', 'aria-hidden': 'true', text: themaSymbol(m) }),
+					themaSymbol(m) ? icon(themaSymbol(m), 'pd__symbol') : null,
 					themaText(m) + ortZusatz(m) + zugZusatz(m)
 				]),
 				el('p', { class: 'pd__text', text: m.text }),
@@ -273,7 +295,7 @@
 		var fuss = el('div', { class: 'pd-fuss' });
 		var frage = !zeigen.length && state.einladen ? 'Was siehst du vor Ort? Erzähl es den anderen.' : '';
 		if (frage) fuss.appendChild(el('span', { class: 'pd-fuss__frage', text: frage }));
-		var neu = el('button', { type: 'button', class: 'pd-fuss__neu', text: '+ Etwas melden' });
+		var neu = el('button', { type: 'button', class: 'pd-fuss__neu' }, [icon('plus'), 'Etwas melden']);
 		neu.addEventListener('click', function () { schreiben({ bhf: opt.bhf || '' }); });
 		fuss.appendChild(neu);
 		if (opt.alleUrl && alle.length > zeigen.length) {
@@ -293,7 +315,7 @@
 		var n = state.an ? fuerZug(zug).length : 0;
 		if (!n) return null;
 		return el('span', { class: 'pd-symbol', title: n === 1 ? 'Eine Pendlermeldung zu diesem Zug' : n + ' Pendlermeldungen zu diesem Zug' }, [
-			el('span', { 'aria-hidden': 'true', text: '💬' }),
+			icon('sprechblase'),
 			el('span', { class: 'pd-symbol__text', text: n === 1 ? '1 Pendlermeldung' : n + ' Pendlermeldungen' })
 		]);
 	}
@@ -329,7 +351,7 @@
 		THEMEN.forEach(function (t) {
 			var input = el('input', { type: 'radio', name: 'thema', value: t.id, id: 'pd-thema-' + t.id, class: 'pd-themen__input' });
 			themen.appendChild(input);
-			themen.appendChild(el('label', { for: 'pd-thema-' + t.id, class: 'pd-themen__chip' }, [el('span', { 'aria-hidden': 'true', text: t.symbol + ' ' }), t.text]));
+			themen.appendChild(el('label', { for: 'pd-thema-' + t.id, class: 'pd-themen__chip' }, [icon(t.symbol), t.text]));
 		});
 		var zugWahl = el('select', { id: 'pd-zug', name: 'zug', class: 'pd-form__zugwahl' });
 		var text = el('textarea', { id: 'pd-text', name: 'text', maxlength: String(MAX_TEXT), rows: '3', required: true });
