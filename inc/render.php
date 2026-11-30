@@ -1872,7 +1872,7 @@ function nb_theme_head()
         . "var t;try{t=localStorage.getItem('nordbahn.theme')}catch(e){}"
         . "if(t!=='light'&&t!=='dark')return;d.setAttribute('data-theme',t);"
         . "var m=document.querySelectorAll('meta[name=\"theme-color\"]');"
-        . "for(var i=0;i<m.length;i++)m[i].setAttribute('content',t==='dark'?'#121211':'#f6f6f4')})();";
+        . "for(var i=0;i<m.length;i++)m[i].setAttribute('content',t==='dark'?'#0f1115':'#f3f5f8')})();";
 
     return '<script nonce="' . nb_e(nb_csp_nonce()) . '">' . $js . '</script>';
 }

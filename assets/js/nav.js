@@ -35,8 +35,8 @@
 	function metaFarben(t) {
 		var m = document.querySelectorAll('meta[name="theme-color"]');
 		for (var i = 0; i < m.length; i++) {
-			var eigen = (m[i].getAttribute('media') || '').indexOf('dark') !== -1 ? '#121211' : '#f6f6f4';
-			m[i].setAttribute('content', t ? (t === 'dark' ? '#121211' : '#f6f6f4') : eigen);
+			var eigen = (m[i].getAttribute('media') || '').indexOf('dark') !== -1 ? '#0f1115' : '#f3f5f8';
+			m[i].setAttribute('content', t ? (t === 'dark' ? '#0f1115' : '#f3f5f8') : eigen);
 		}
 	}
 	Array.prototype.forEach.call(radios, function (r) {
