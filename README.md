@@ -59,7 +59,7 @@ Die Daten kommen aus zwei n8n-Workflows: „Nordbahn Dashboard Push“ sammelt S
 
 - `NORDBAHN_PUSH_TOKEN`: muss mit dem Token in den n8n-Workflows übereinstimmen
 - `NORDBAHN_SITE_URL`: öffentliche Adresse, Grundlage für Canonical, Open Graph, Sitemap und robots.txt
-- `NORDBAHN_PLAUSIBLE_JS`: Script-URL der Plausible-Site, leer für kein Analytics. Jeder Seitenaufruf trägt die Eigenschaft `heimat` (gewählter Heimatbahnhof oder „Prisdorf (Vorgabe)“), dazu die Ereignisse `Bahnhof` (Wechsel), `Telegram` (Klick), `Zug gemerkt` (aus der Suche unter „Meine Züge“, mit `richtung`) und `Feedback` (abgeschickt, mit `art`). In Plausible unter Properties bzw. Goals auswerten.
+- `NORDBAHN_PLAUSIBLE_JS`: Script-URL der Plausible-Site, leer für kein Analytics. Jeder Seitenaufruf trägt die Eigenschaft `heimat` (gewählter Heimatbahnhof oder „Prisdorf (Vorgabe)“), dazu die Ereignisse `Bahnhof` (Wechsel), `Zug gemerkt` (aus der Suche unter „Meine Züge“, mit `richtung`) und `Feedback` (abgeschickt, mit `art`). In Plausible unter Properties bzw. Goals auswerten.
 - `NORDBAHN_FEEDBACK_WEBHOOK`: Discord-Webhook für das Feedback-Formular, leer für keinen Feedback-Knopf
 - `NORDBAHN_PENDLER`, `NORDBAHN_PENDLER_PRUEFUNG`, `NORDBAHN_PENDLER_WEBHOOK`: Pendlermeldungen an/aus (Vorgabe an), Adresse des n8n-Webhooks für die KI-Prüfung (leer: Freigabe von Hand) und Discord-Kanal für neue Meldungen (leer: Feedback-Kanal)
 - `NORDBAHN_VAPID_PUBLIC`, `NORDBAHN_VAPID_PRIVATE`, `NORDBAHN_VAPID_SUBJECT`: Schlüsselpaar für Web Push, erzeugen mit `php dev/vapid.php`; ohne Schlüssel gibt es nur Benachrichtigungen bei geöffnetem Tab
