@@ -2958,9 +2958,6 @@
 		// Gemerkte Zuege mit dem Fahrplan abgleichen (neue Varianten im Baufahrplan)
 		if (meineZuege().length) fahrplanLaden();
 		initRefreshButton();
-		Array.prototype.forEach.call(document.querySelectorAll('a[href*="t.me"]'), function (a) {
-			a.addEventListener('click', function () { track('Telegram', { kanal: a.getAttribute('href').replace(/.*\//, '') }); });
-		});
 		document.addEventListener('visibilitychange', aufwachen);
 		window.addEventListener('pageshow', function (e) { if (e.persisted) aufwachen(); });
 		window.addEventListener('focus', aufwachen);
