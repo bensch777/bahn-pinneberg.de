@@ -494,3 +494,83 @@ function test_laufweg_zeiten_als_iso_string()
     t_eq(['16:56', '16:57'], [t_uhr($lauf[0]['zeit']), t_uhr($lauf[0]['ist'])], 'Abfahrt aus ISO-String in deutscher Zeit');
     t_eq(['17:04', '17:07', 3], [t_uhr($lauf[1]['zeit']), t_uhr($lauf[1]['ist']), $lauf[1]['verspaetung']], 'Ankunft mit Verspaetung');
 }
+
+function test_sbahn_strecke_alle_linien_mit_halt_am_ziel()
+{
+    // Jungfernstieg -> Altona: S1 und S3 halten dort, die S1 Richtung Poppenbuettel nicht
+    // (andere Richtung). Der Laufweg der ersten Fahrt einer Linie entscheidet fuer alle
+    // Fahrten dieser Linie und Richtung; ohne Budget kommt die Fahrzeit der ersten.
+    @unlink(GF_SBAHN_KURS_CACHE);
+    $dep = function ($linie, $ziel, $offset, $sid, $delay = 0) {
+        return ['line' => ['name' => $linie, 'direction' => $ziel, 'origin' => 'X', 'id' => 'SBH:' . $linie . $ziel], 'timeOffset' => $offset, 'delay' => $delay, 'serviceId' => $sid, 'platform' => 'Gleis 2', 'station' => ['id' => 'Master:1', 'name' => 'Jungfernstieg']];
+    };
+    $liste = function ($deps) { return json_encode(['returnCode' => 'OK', 'time' => ['date' => '15.10.2026', 'time' => '10:00'], 'departures' => $deps]); };
+    $t = function ($hm) { return ['date' => '15.10.2026', 'time' => $hm]; };
+    $kurs = function (array $halte) use ($t) {
+        $el = [];
+        for ($i = 0; $i + 1 < count($halte); $i++) {
+            $el[] = ['fromStation' => ['name' => $halte[$i][0]], 'depTime' => $t($halte[$i][1]), 'toStation' => ['name' => $halte[$i + 1][0]], 'arrTime' => $t($halte[$i + 1][1]), 'arrDelay' => $halte[$i + 1][2] ?? 0];
+        }
+        return json_encode(['returnCode' => 'OK', 'courseElements' => $el]);
+    };
+    $kurse = [
+        1 => $kurs([['Jungfernstieg', '10:02'], ['Stadthausbrücke', '10:04'], ['Altona', '10:10', 120], ['Blankenese', '10:25']]),
+        2 => $kurs([['Jungfernstieg', '10:04'], ['Hauptbahnhof', '10:06'], ['Poppenbüttel', '10:30']]),
+        3 => $kurs([['Jungfernstieg', '10:06'], ['Altona', '10:14'], ['Pinneberg', '10:36']]),
+    ];
+    $calls = [];
+    $fetch = function ($method, $json) use ($liste, $dep, $kurse, &$calls) {
+        $body = json_decode($json, true);
+        $calls[] = [$method, $body];
+        if ($method === 'departureList') {
+            if ($body['station']['name'] !== 'Jungfernstieg') {
+                return $liste([]);
+            }
+            return $liste([
+                $dep('S1', 'Blankenese', 2, 1, 60), $dep('S1', 'Poppenbüttel', 4, 2), $dep('S3', 'Pinneberg', 6, 3),
+                $dep('S1', 'Poppenbüttel', 14, 5), $dep('U3', 'Barmbek', 7, 9), $dep('S1', 'Blankenese', 12, 4, 180),
+            ]);
+        }
+        if ($method === 'departureCourse') {
+            return $kurse[$body['serviceId']] ?? null;
+        }
+        return json_encode(['returnCode' => 'OK', 'results' => []]);
+    };
+    $budget = 3;
+    $cache = [];
+    $r = gf_sbahn_richtung($fetch, t_now(), t_gf_zugang(), 'jungfernstieg', 'altona', $cache, $budget);
+    t_eq(['S1', 'S3', 'S1'], array_column($r, 'linie'), 'S1 und S3 mit Halt in Altona, U-Bahn und S1 in Gegenrichtung raus');
+    t_eq(['Altona', '10:10', '10:12', 2], [$r[0]['an']['name'], t_uhr($r[0]['an']['zeit']), t_uhr($r[0]['an']['ist']), $r[0]['an']['verspaetung']], 'Ankunft aus dem Laufweg');
+    t_eq(['10:20', '10:23'], [t_uhr($r[2]['an']['zeit']), t_uhr($r[2]['an']['ist'])], 'ohne Budget: Fahrzeit der ersten Fahrt, Verspaetung der Abfahrt');
+    t_eq(3, count(array_filter($calls, function ($c) { return $c[0] === 'departureCourse'; })), 'zweite S1 Richtung Poppenbuettel ohne eigenen Laufweg');
+    t_eq(['SBAHN'], $calls[1][1]['serviceTypes'] ?? null, 'nur S-Bahnen angefragt');
+    t_eq(false, array_key_exists('_kurs', $r[0]) || array_key_exists('_gruppe', $r[0]), 'interne Schluessel nicht in der Ausgabe');
+
+    $b = gf_sbahn_build('altona', 'jungfernstieg', $fetch, t_now(), t_gf_zugang());
+    t_eq([true, 0, 3], [$b['ok'], count($b['richtungen']['hin']), count($b['richtungen']['rueck'])], 'hin ab Altona (hier leer), rueck ab Jungfernstieg');
+    t_eq(null, gf_sbahn_build('altona', 'altona', $fetch, t_now(), t_gf_zugang()), 'gleiche Station ist keine Strecke');
+    t_eq(false, gf_sbahn_paar('altona', 'elmshorn'), 'nur Stationen der Liste');
+    @unlink(GF_SBAHN_KURS_CACHE);
+}
+
+function test_sbahn_halt_am_ziel_aus_laufweg()
+{
+    $lauf = gf_regio_lauf_lesen([
+        ['fromStation' => ['name' => 'Pinneberg'], 'depTime' => '2026-10-15T10:00:00.000+0200', 'toStation' => ['name' => 'Altona'], 'arrTime' => '2026-10-15T10:22:00.000+0200'],
+        ['fromStation' => ['name' => 'Altona'], 'depTime' => '2026-10-15T10:23:00.000+0200', 'toStation' => ['name' => 'Hauptbahnhof'], 'arrTime' => '2026-10-15T10:34:00.000+0200', 'arrCancelled' => true],
+    ]);
+    t_eq('10:22', t_uhr(gf_sbahn_an($lauf, ['Pinneberg'], 'Hamburg-Altona')['zeit']), 'Altona trotz "Hamburg-" im Namen');
+    t_eq(true, gf_sbahn_an($lauf, ['Pinneberg'], 'Hamburg Hbf')['ausfall'], 'entfallener Halt bleibt als Ausfall');
+    t_eq(false, gf_sbahn_an($lauf, ['Altona'], 'Pinneberg'), 'Ziel liegt vor dem Einstieg: andere Richtung');
+    t_eq(null, gf_sbahn_an($lauf, ['Eidelstedt'], 'Altona'), 'Einstieg nicht im Laufweg');
+}
+
+function test_render_sbahn_route()
+{
+    $hin = nb_render_sbahn_route('hin');
+    t_contains('id="sroute-von" data-feld="von" aria-haspopup="dialog"><small>Von</small><b><span class="route__name">Pinneberg</span>', $hin, 'morgens ab Pinneberg');
+    t_contains('<small>Nach</small><b><span class="route__name">Pinneberg</span>', nb_render_sbahn_route('rueck'), 'nachmittags nach Pinneberg');
+    $st = json_decode(nb_sbahn_stationen(), true);
+    t_eq(count(GF_SBAHN_STATIONEN), count($st), 'alle Stationen fuer das Script');
+    t_eq(true, count(array_diff(array_keys(GF_STADT), array_column($st, 'id'))) === 0, 'gemerkte Stadtbahnhoefe bleiben waehlbar');
+}

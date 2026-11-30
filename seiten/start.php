@@ -80,9 +80,6 @@ $meldungen = nb_aktuelle_meldungen($data, $gfAktiv ? ($gf['s3']['meldungen'] ?? 
 $ausblick = nb_ausblick($data);
 // Richtung, die vorn steht, schon hier: so sortiert das Script beim Start nichts um
 $richtung = nb_richtung_jetzt();
-$tab = function ($r, $label) use ($richtung) {
-    return '<button type="button" class="richtung__tab" data-richtung="' . $r . '" aria-pressed="' . ($r === $richtung ? 'true' : 'false') . '">' . $label . '</button>';
-};
 // Fuer das Vorschaubild hebt die S3 die Lage hoechstens auf "warn": die Nordbahn bleibt das Thema
 $ogCards = $cards;
 if (($ogCards['s3']['level'] ?? '') === 'alert') {
@@ -226,6 +223,33 @@ $jsonLd = [
 		</div>
 	</section>
 
+<?php if ($gfAktiv): ?>
+	<section id="s3" class="section section--route" aria-labelledby="s3-h"<?= $s3Noetig ? ' data-noetig' : ' hidden' ?> data-endpoint="<?= $root ?>api/s3" data-sbahn-endpoint="<?= $root ?>api/sbahn" data-stadt-default="<?= GF_STADT_DEFAULT ?>" data-sbahn-stationen="<?= nb_e(nb_sbahn_stationen()) ?>">
+		<div class="section__head">
+			<h2 id="s3-h" class="section__title">S-Bahn</h2>
+			<div class="section__tools">
+				<p class="section__sub" id="s3-sub"></p>
+			</div>
+			<?= nb_render_sbahn_route($richtung) ?>
+		</div>
+		<div class="<?= nb_boards_klasse($richtung) ?>">
+			<div class="card board" data-richtung="hin">
+				<div class="board__head">
+					<h3 class="board__title" id="s3-title-hin">Pinneberg &rarr; Hamburg Hbf</h3>
+				</div>
+				<ol class="board__list" id="s3-board-hin" aria-labelledby="s3-title-hin"><?= nb_render_s3_abfahrten($gf['s3']['abfahrten'] ?? [], GF_PINNEBERG) ?></ol>
+			</div>
+			<div class="card board" data-richtung="rueck">
+				<div class="board__head">
+					<h3 class="board__title" id="s3-title-rueck">Hamburg Hbf &rarr; Pinneberg</h3>
+				</div>
+				<ol class="board__list" id="s3-board-rueck" aria-labelledby="s3-title-rueck"><?= nb_render_s3_abfahrten($gf['s3']['abfahrten'] ?? [], GF_STADT[GF_STADT_DEFAULT]['name']) ?></ol>
+			</div>
+		</div>
+	</section>
+
+<?php endif; ?>
+
 	<section id="meldungen" class="section" aria-labelledby="meldungen-h"<?= $gfAktiv ? ' data-hvv' : '' ?><?= $aktiv || $meldungen ? '' : ' hidden' ?>>
 		<div class="section__head">
 			<h2 id="meldungen-h" class="section__title">Aktuelle Meldungen</h2>
@@ -254,45 +278,6 @@ $jsonLd = [
 		<div class="card meldungen">
 			<?= nb_render_ausblick($ausblick, true) ?>
 
-		</div>
-	</section>
-
-<?php endif; ?>
-<?php if ($gfAktiv): ?>
-	<section id="s3" class="section" aria-labelledby="s3-h"<?= $s3Noetig ? ' data-noetig' : ' hidden' ?> data-endpoint="<?= $root ?>api/s3" data-stadt-default="<?= GF_STADT_DEFAULT ?>">
-		<div class="section__head">
-			<h2 id="s3-h" class="section__title">S-Bahn S3</h2>
-			<div class="section__tools">
-				<label class="heimat">
-					<span class="heimat__label">Stadtbahnhof</span>
-					<select id="stadt" class="heimat__select">
-<?php foreach (GF_STADT as $id => $st): ?>
-						<option value="<?= $id ?>" data-kurz="<?= nb_e($st['kurz']) ?>"<?= $id === GF_STADT_DEFAULT ? ' selected' : '' ?>><?= nb_e($st['name']) ?></option>
-<?php endforeach; ?>
-					</select>
-				</label>
-				<p class="section__sub" id="s3-sub"></p>
-			</div>
-		</div>
-		<div class="richtung" role="group" aria-label="Richtung der S3">
-			<?= $tab('hin', 'Nach Hamburg') ?>
-
-			<?= $tab('rueck', 'Nach Hause') ?>
-
-		</div>
-		<div class="<?= nb_boards_klasse($richtung) ?>">
-			<div class="card board" data-richtung="hin">
-				<div class="board__head">
-					<h3 class="board__title" id="s3-title-hin">Pinneberg &rarr; <?= nb_e(GF_STADT[GF_STADT_DEFAULT]['kurz']) ?></h3>
-				</div>
-				<ol class="board__list" id="s3-board-hin" aria-labelledby="s3-title-hin"><?= nb_render_s3_abfahrten($gf['s3']['abfahrten'] ?? [], GF_PINNEBERG) ?></ol>
-			</div>
-			<div class="card board" data-richtung="rueck">
-				<div class="board__head">
-					<h3 class="board__title" id="s3-title-rueck"><?= nb_e(GF_STADT[GF_STADT_DEFAULT]['kurz']) ?> &rarr; Pinneberg</h3>
-				</div>
-				<ol class="board__list" id="s3-board-rueck" aria-labelledby="s3-title-rueck"><?= nb_render_s3_abfahrten($gf['s3']['abfahrten'] ?? [], GF_STADT[GF_STADT_DEFAULT]['name']) ?></ol>
-			</div>
 		</div>
 	</section>
 

@@ -45,6 +45,7 @@
 			data: (section && section.getAttribute('data-data-endpoint')) || 'api/data',
 			abfahrten: (section && section.getAttribute('data-endpoint')) || 'api/abfahrten',
 			s3: (s3Section && s3Section.getAttribute('data-endpoint')) || 'api/s3',
+			sbahn: (s3Section && s3Section.getAttribute('data-sbahn-endpoint')) || 'api/sbahn',
 			regio: (section && section.getAttribute('data-regio-endpoint')) || '',
 			fahrplan: wurzel + 'api/fahrplan'
 		};
@@ -524,9 +525,11 @@
 		var section = document.getElementById('s3');
 		if (!section || !result || !result.richtungen) return; // ohne Abfahrten bleibt es, wie es ist
 		var now = Date.now();
+		var vorher = s3Bedarf.an;
 		if (result.ok && s3Noetig(result)) { s3Bedarf.an = true; s3Bedarf.zuletzt = now; }
 		else if (s3Bedarf.an && now - s3Bedarf.zuletzt > S3_NACHLAUF_MS) s3Bedarf.an = false;
 		section.hidden = !s3Bedarf.an;
+		if (s3Bedarf.an && !vorher) refreshSbahn();
 		// die S3-Lagekarte blendet renderKompakt mit ein oder aus (setStatus in renderBetrieb)
 	}
 
@@ -865,6 +868,7 @@
 			b.setAttribute('aria-pressed', b.getAttribute('data-richtung') === r ? 'true' : 'false');
 		});
 		if (routeBereit) applyRoute();
+		if (sbahnBereit) applySbahn();
 	}
 
 	function initRichtung() {
@@ -1731,6 +1735,7 @@
 	function sheetFuellen() {
 		var panel = sheetState.el.querySelector('.rsheet__panel');
 		clear(panel);
+		if (sheetState.modus === 'sbahn') { sbahnSheetFuellen(panel); return; }
 		var heimatModus = sheetState.modus === 'heimat';
 		var r = aktuelleRichtung();
 		var aktuell = heimatModus ? heimatState.id : (sheetState.feld === 'von') === (r !== 'rueck') ? routeState.l : routeState.o;
@@ -1772,6 +1777,11 @@
 				if (t.hasAttribute('data-zu')) { sheetSchliessen(); return; }
 				if (t.hasAttribute('data-heimat')) { sheetState.modus = 'heimat'; sheetFuellen(); return; }
 				var id = t.getAttribute('data-id');
+				if (sheetState.modus === 'sbahn') {
+					sheetSchliessen();
+					sbahnWaehlen(sheetState.feld, id);
+					return;
+				}
 				if (sheetState.modus === 'heimat') {
 					heimatSetzen(id);
 					speicher(HEIMAT_KEY, id);
@@ -1792,7 +1802,7 @@
 		}
 		sheetState.feld = feld;
 		sheetState.modus = modus || '';
-		sheetState.zurueck = document.getElementById(feld === 'von' ? 'route-von' : 'route-nach');
+		sheetState.zurueck = document.getElementById((modus === 'sbahn' ? 's' : '') + (feld === 'von' ? 'route-von' : 'route-nach'));
 		if (sheetState.zurueck) sheetState.zurueck.setAttribute('aria-expanded', 'true');
 		sheetFuellen();
 		sheetState.el.hidden = false;
@@ -1807,7 +1817,7 @@
 		// Spontane Strecke ohne Hamburg: die gewaehlte Richtung gilt (Pinneberg → Elmshorn bleibt so)
 		routeBereit = true;
 		applyRoute();
-		Array.prototype.forEach.call(document.querySelectorAll('.route__feld'), function (b) {
+		Array.prototype.forEach.call(document.querySelectorAll('#route .route__feld'), function (b) {
 			b.setAttribute('aria-expanded', 'false');
 			b.addEventListener('click', function () { sheetOeffnen(b.getAttribute('data-feld')); });
 		});
@@ -1847,41 +1857,133 @@
 	/* ---------- S-Bahn S3 und HVV-Meldungen (api/s3, HVV Geofox) ---------- */
 
 	var s3State = { last: null, abruf: 0 };
-	var STADT_KEY = 'nordbahn.stadt';
-	var stadtState = { id: 'hbf', name: 'Hamburg Hbf', kurz: 'Hbf' };
 
-	/** Stadtbahnhof der S3 (Hbf, Jungfernstieg, Altona), wie "Mein Bahnhof" im Browser gemerkt. */
-	function initStadt() {
+	/* Eigene Von/Nach-Auswahl der S-Bahn: unabhaengig von der Nordbahn-Strecke, weil man bei
+	   einer Stoerung auch woanders einsteigen kann und in der Stadt mehrere S-Bahnen fahren.
+	   l ist das Ende Richtung Pinneberg, o das Ende Richtung Innenstadt (nach pos der Station);
+	   hin faehrt von l nach o. Die Richtung teilt sich die S-Bahn mit der Nordbahn (Tageszeit,
+	   Tauschen). Pinneberg mit einer Hamburger Station bleibt gemerkt (nordbahn.stadt, wie
+	   frueher der Stadtbahnhof), jede andere Wahl gilt bis Tagesende (nordbahn.sbahn). */
+	var STADT_KEY = 'nordbahn.stadt';
+	var SBAHN_KEY = 'nordbahn.sbahn';
+	var SBAHN_HEIM = 'pinneberg';
+	var sbahnState = { l: SBAHN_HEIM, o: 'hbf', last: null, abruf: 0 };
+	var sbahnStationen = {};
+	var sbahnBereit = false;
+
+	function sbahnName(id) { return id === 'hbf' ? 'Hamburg Hbf' : (sbahnStationen[id] || { kurz: id }).kurz; }
+	function sbahnHamburg(id) { return !!sbahnStationen[id] && sbahnStationen[id].gruppe === 'hamburg'; }
+	function sbahnVorgabe() {
+		var o = speicherLesen(STADT_KEY);
+		if (!sbahnHamburg(o)) o = (document.getElementById('s3') || { getAttribute: function () { return ''; } }).getAttribute('data-stadt-default') || 'hbf';
+		return { l: SBAHN_HEIM, o: sbahnHamburg(o) ? o : 'hbf' };
+	}
+	function sbahnLesen() {
+		try {
+			var r = JSON.parse(speicherLesen(SBAHN_KEY) || 'null');
+			if (r && r.tag === tagKey(Date.now()) && sbahnStationen[r.l] && sbahnStationen[r.o] && r.l !== r.o) return { l: r.l, o: r.o };
+		} catch (e) { /* egal */ }
+		return sbahnVorgabe();
+	}
+
+	/** Strecke aus Von und Nach: l liegt naeher an Pinneberg; bei gleicher Lage bleibt Von vorn. */
+	function sbahnOrdnen(von, nach) {
+		var pv = sbahnStationen[von].pos, pn = sbahnStationen[nach].pos;
+		return pn < pv ? { l: nach, o: von, r: 'rueck' } : { l: von, o: nach, r: 'hin' };
+	}
+
+	function sbahnFeld(btn, label, id) {
+		if (!btn) return;
+		clear(btn);
+		btn.appendChild(el('small', { text: label }));
+		btn.appendChild(el('b', {}, [el('span', { class: 'route__name', text: sbahnName(id) })]));
+		btn.setAttribute('aria-label', 'S-Bahn ' + label + ': ' + sbahnName(id) + ', ändern');
+	}
+
+	/** Leiste und Tafeltitel der S-Bahn auf Strecke und Richtung bringen. */
+	function applySbahn() {
+		var r = aktuelleRichtung();
+		var l = sbahnState.l, o = sbahnState.o;
+		sbahnFeld(document.getElementById('sroute-von'), 'Von', r === 'rueck' ? o : l);
+		sbahnFeld(document.getElementById('sroute-nach'), 'Nach', r === 'rueck' ? l : o);
+		var hin = document.getElementById('s3-title-hin'), rueck = document.getElementById('s3-title-rueck');
+		if (hin) hin.textContent = sbahnName(l) + ' → ' + sbahnName(o);
+		if (rueck) rueck.textContent = sbahnName(o) + ' → ' + sbahnName(l);
+	}
+
+	/** Auswahl im Sheet: gleiches Ende tauscht, sonst neue Strecke in passender Richtung. */
+	function sbahnWaehlen(feld, id) {
+		if (!sbahnStationen[id]) return;
+		var r = aktuelleRichtung();
+		var von = r === 'rueck' ? sbahnState.o : sbahnState.l;
+		var nach = r === 'rueck' ? sbahnState.l : sbahnState.o;
+		if (feld === 'von') { if (id === nach) nach = von; von = id; }
+		else { if (id === von) von = nach; nach = id; }
+		var s = sbahnOrdnen(von, nach);
+		var neu = s.l !== sbahnState.l || s.o !== sbahnState.o;
+		sbahnState.l = s.l;
+		sbahnState.o = s.o;
+		if (s.l === SBAHN_HEIM && sbahnHamburg(s.o)) {
+			speicher(STADT_KEY, s.o);
+			speicher(SBAHN_KEY, null);
+		} else {
+			speicher(SBAHN_KEY, { l: s.l, o: s.o, tag: tagKey(Date.now()) });
+		}
+		if (s.r !== r) {
+			richtungState.wahl = s.r;
+			richtungMerken(s.r);
+		}
+		orderBoards();
+		track('S-Bahn-Strecke', { von: sbahnName(von), nach: sbahnName(nach) });
+		if (!neu) return;
+		sbahnState.last = null;
+		renderSbahn(null);
+		refreshSbahn();
+	}
+
+	function initSbahn() {
 		var section = document.getElementById('s3');
-		var select = document.getElementById('stadt');
-		if (!section || !select) return;
-		var id = section.getAttribute('data-stadt-default') || 'hbf';
-		try { id = localStorage.getItem(STADT_KEY) || id; } catch (e) {}
-		if (select.querySelector('option[value="' + id + '"]')) select.value = id;
-		applyStadt(select);
-		select.addEventListener('change', function () {
-			applyStadt(select);
-			try { localStorage.setItem(STADT_KEY, stadtState.id); } catch (e) {}
-			track('Stadtbahnhof', { stadt: stadtState.name });
-			s3State.last = null;
-			renderS3(null);
-			refreshS3();
+		if (!section) return;
+		try {
+			JSON.parse(section.getAttribute('data-sbahn-stationen') || '[]').forEach(function (s) { sbahnStationen[s.id] = s; });
+		} catch (e) { /* ohne Liste bleibt es beim Stand vom Server */ }
+		if (!sbahnStationen[SBAHN_HEIM]) return;
+		var s = sbahnLesen();
+		var neu = s.l !== sbahnState.l || s.o !== sbahnState.o;
+		sbahnState.l = s.l;
+		sbahnState.o = s.o;
+		sbahnBereit = true;
+		applySbahn();
+		// Der Server zeigt Pinneberg ⇄ Hbf; eine andere gemerkte Strecke laedt neu
+		if (neu) renderSbahn(null);
+		Array.prototype.forEach.call(section.querySelectorAll('.route__feld'), function (b) {
+			b.setAttribute('aria-expanded', 'false');
+			b.addEventListener('click', function () { sheetOeffnen(b.getAttribute('data-feld'), 'sbahn'); });
+		});
+		var t = document.getElementById('sroute-tausch');
+		if (t) t.addEventListener('click', function () { t.classList.toggle('is-gedreht'); routeTauschen(); });
+	}
+
+	/** Inhalt des Sheets fuer die S-Bahn: Hamburger Stationen und die S3-Strecke bis Pinneberg. */
+	function sbahnSheetFuellen(panel) {
+		var r = aktuelleRichtung();
+		var aktuell = (sheetState.feld === 'von') === (r !== 'rueck') ? sbahnState.l : sbahnState.o;
+		panel.appendChild(el('div', { class: 'rsheet__griff', 'aria-hidden': 'true' }));
+		panel.appendChild(el('div', { class: 'rsheet__kopf' }, [el('h3', { id: 'rsheet-h', text: sheetState.feld === 'von' ? 'S-Bahn: von wo?' : 'S-Bahn: wohin?' }), el('button', { type: 'button', class: 'rsheet__zu', 'data-zu': '1', text: 'Fertig' })]));
+		[['hamburg', 'Hamburg'], ['strecke', 'Richtung Pinneberg (S3)']].forEach(function (g) {
+			var ids = Object.keys(sbahnStationen).filter(function (id) { return sbahnStationen[id].gruppe === g[0]; });
+			panel.appendChild(el('p', { class: 'rsheet__gruppe', text: g[1] }));
+			panel.appendChild(el('ul', { class: 'rsheet__liste', role: 'none' }, ids.map(function (id) {
+				return sheetOption(sbahnName(id), id, aktuell === id, '', '', false);
+			})));
 		});
 	}
 
-	function applyStadt(select) {
-		var opt = select.options[select.selectedIndex];
-		stadtState = { id: select.value, name: opt ? opt.textContent : select.value, kurz: opt ? (opt.getAttribute('data-kurz') || opt.textContent) : select.value };
-		var hin = document.getElementById('s3-title-hin'), rueck = document.getElementById('s3-title-rueck');
-		if (hin) hin.textContent = 'Pinneberg → ' + stadtState.kurz;
-		if (rueck) rueck.textContent = stadtState.kurz + ' → Pinneberg';
-	}
-
-	/** Eine S3-Tafel fuellen: Zeilen mit passendem Abfahrtsort. */
+	/** Eine S-Bahn-Tafel fuellen. */
 	function renderS3Board(list, deps) {
 		clear(list);
 		if (!deps.length) {
-			list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine S3-Abfahrt in den nächsten 60 Minuten gemeldet.' })]));
+			list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine direkte S-Bahn in den nächsten 60 Minuten.' })]));
 			return;
 		}
 		var nextMarked = false;
@@ -1933,7 +2035,7 @@
 		return el('li', m.id ? { class: 'is-heute', 'data-weg-id': 'hvv:' + m.id } : { class: 'is-heute' }, [el('div', { class: 'feed__time' }, [fmtWann(zeit)]), el('div', {}, body), m.id ? wegKnopf('feed__weg', 'HVV-Meldung') : null]);
 	}
 
-	/** Karte, Tafeln und HVV-Meldungen aus der Antwort von api/s3; die Statusregel rechnet der Server (gf_status). */
+	/** Lagekarte und HVV-Meldungen aus der Antwort von api/s3; die Statusregel rechnet der Server (gf_status). */
 	function renderS3(result) {
 		var section = document.getElementById('s3');
 		var card = document.getElementById('status-s3');
@@ -1944,38 +2046,25 @@
 			return;
 		}
 		if (card) card.removeAttribute('data-ssr');
-		var sub = document.getElementById('s3-sub');
-		var ok = result.ok && result.s3;
-		if (sub) {
-			if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
-			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
-			else sub.textContent = '';
-		}
-		if (!ok) {
+		if (!(result.ok && result.s3)) {
 			setStatus('status-s3', 'unknown', 'S3-Lage unbekannt');
-			// Tafeln und Meldungen bleiben auf dem letzten Stand; ohne jeden Stand eben ohne HVV
+			// Meldungen bleiben auf dem letzten Stand; ohne jeden Stand eben ohne HVV
 			if (state.hvv === null) { state.hvv = []; renderMeldungen(); }
 			return;
 		}
 		var s3 = result.s3;
 		setStatus('status-s3', s3.level || 'unknown', s3.title || 'S3', s3.detail || '');
-		var hin = document.getElementById('s3-board-hin'), rueck = document.getElementById('s3-board-rueck');
-		var deps = s3.abfahrten || [];
-		if (hin) renderS3Board(hin, deps.filter(function (d) { return d.ab === 'Pinneberg'; }));
-		if (rueck) renderS3Board(rueck, deps.filter(function (d) { return d.ab !== 'Pinneberg'; }));
 		state.hvv = s3.meldungen || [];
 		renderMeldungen();
 	}
 
 	function refreshS3() {
 		if (!document.getElementById('s3') || document.hidden || !window.fetch) return Promise.resolve();
-		var stadt = stadtState.id;
 		var nr = ++s3State.abruf;
-		return holen(urls.s3 + '?stadt=' + encodeURIComponent(stadt), { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
+		return holen(urls.s3, { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
 			.then(function (res) { return res.json(); })
 			.then(function (result) {
-				// inzwischen umgestellt oder neuer Abruf unterwegs: Antwort ist veraltet
-				if (stadt !== stadtState.id || nr !== s3State.abruf) return;
+				if (nr !== s3State.abruf) return;
 				s3State.last = result;
 				renderS3(result);
 			})
@@ -1983,6 +2072,52 @@
 				if (nr !== s3State.abruf) return;
 				if (s3State.last) { s3State.last.ok = false; renderS3(s3State.last); }
 				else renderS3({ ok: false });
+			});
+	}
+
+	/** Tafeln der S-Bahn aus api/sbahn; null zeigt Platzhalter (neue Strecke). */
+	function renderSbahn(result) {
+		var hin = document.getElementById('s3-board-hin'), rueck = document.getElementById('s3-board-rueck');
+		var sub = document.getElementById('s3-sub');
+		if (!result) {
+			if (hin) skelettZeilen(hin);
+			if (rueck) skelettZeilen(rueck);
+			return;
+		}
+		var ok = result.ok && result.richtungen;
+		if (sub) {
+			if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
+			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
+			else sub.textContent = '';
+		}
+		if (!result.richtungen) {
+			[hin, rueck].forEach(function (list) {
+				if (!list || !list.querySelector('.dep--skelett')) return;
+				clear(list);
+				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine Daten.' })]));
+			});
+			return;
+		}
+		if (hin) renderS3Board(hin, result.richtungen.hin || []);
+		if (rueck) renderS3Board(rueck, result.richtungen.rueck || []);
+	}
+
+	/** S-Bahn-Tafeln laden, nur solange der Bereich als Ausweg sichtbar ist (spart Geofox-Anfragen). */
+	function refreshSbahn() {
+		if (!sbahnBereit || !s3Bedarf.an || document.hidden || !window.fetch || !urls.sbahn) return Promise.resolve();
+		var l = sbahnState.l, o = sbahnState.o;
+		var nr = ++sbahnState.abruf;
+		return holen(urls.sbahn + '?l=' + encodeURIComponent(l) + '&o=' + encodeURIComponent(o), { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
+			.then(function (res) { return res.json(); })
+			.then(function (result) {
+				if (l !== sbahnState.l || o !== sbahnState.o || nr !== sbahnState.abruf) return;
+				sbahnState.last = result;
+				renderSbahn(result);
+			})
+			.catch(function () {
+				if (nr !== sbahnState.abruf) return;
+				if (sbahnState.last) { sbahnState.last.ok = false; renderSbahn(sbahnState.last); }
+				else renderSbahn({ ok: false });
 			});
 	}
 
@@ -2811,11 +2946,13 @@
 			}
 		}
 		if (document.getElementById('s3')) {
-			initStadt();
+			initSbahn();
 			renderS3(null);
 			refreshS3();
+			refreshSbahn();
 			setInterval(refreshS3, DEPARTURES_MS);
-			setInterval(function () { if (s3State.last) renderS3(s3State.last); }, 30000);
+			setInterval(refreshSbahn, DEPARTURES_MS);
+			setInterval(function () { if (sbahnState.last) renderSbahn(sbahnState.last); }, 30000);
 		}
 		initNotify();
 		// Gemerkte Zuege mit dem Fahrplan abgleichen (neue Varianten im Baufahrplan)

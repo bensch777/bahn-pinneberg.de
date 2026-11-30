@@ -1320,6 +1320,34 @@ function nb_render_route($heimat, $richtung)
         . '</div>';
 }
 
+/** Stationen der S-Bahn-Auswahl fuer das Script (JSON), siehe GF_SBAHN_STATIONEN. */
+function nb_sbahn_stationen()
+{
+    $out = [];
+    foreach (GF_SBAHN_STATIONEN as $id => $st) {
+        $out[] = ['id' => $id, 'name' => $st['name'], 'kurz' => $st['kurz'], 'gruppe' => $st['gruppe'], 'pos' => $st['pos']];
+    }
+
+    return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
+/**
+ * Eigene Routenleiste der S-Bahn. Der Server zeigt Pinneberg und Hamburg Hbf in der
+ * Richtung der Tageszeit; das Script setzt die gemerkte Strecke ein.
+ */
+function nb_render_sbahn_route($richtung)
+{
+    $pin = '<b><span class="route__name">Pinneberg</span></b>';
+    $hbf = '<b><span class="route__name">Hamburg Hbf</span></b>';
+    $tausch = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>';
+
+    return '<div class="route" id="sroute" role="group" aria-label="S-Bahn-Strecke">'
+        . '<button type="button" class="route__feld" id="sroute-von" data-feld="von" aria-haspopup="dialog"><small>Von</small>' . ($richtung === 'rueck' ? $hbf : $pin) . '</button>'
+        . '<button type="button" class="route__tausch" id="sroute-tausch" aria-label="Start und Ziel der S-Bahn tauschen">' . $tausch . '</button>'
+        . '<button type="button" class="route__feld" id="sroute-nach" data-feld="nach" aria-haspopup="dialog"><small>Nach</small>' . ($richtung === 'rueck' ? $pin : $hbf) . '</button>'
+        . '</div>';
+}
+
 /** Klassen einer Tafelgruppe fuer die Richtung (wie orderBoards im Script). */
 function nb_boards_klasse($richtung)
 {
