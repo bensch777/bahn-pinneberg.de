@@ -695,9 +695,9 @@ function nb_overall_level(array $cards)
  */
 function nb_render_status_card($id, array $st, $versteckt = false)
 {
-    $icons = ['ok' => '✓', 'warn' => '!', 'alert' => '!', 'unknown' => '?'];
     $html = '<div class="card status status--' . nb_e($st['level']) . '" id="' . nb_e($id) . '" data-ssr' . ($versteckt ? ' hidden' : '') . '>';
-    $html .= '<div class="status__icon" aria-hidden="true">' . ($icons[$st['level']] ?? '?') . '</div>';
+    // Statuspunkt, Farbe aus der Stufe (wie vor jeder Abfahrt)
+    $html .= '<div class="status__icon" aria-hidden="true"></div>';
     // h2: die Lagekarten stehen direkt unter der h1, die Abschnitte darunter sind ebenfalls h2
     $html .= '<h2 class="status__title">' . nb_e($st['title']);
     if ($st['detail'] !== '') {

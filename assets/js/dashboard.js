@@ -313,10 +313,10 @@
 	function setStatus(id, level, title, detail) {
 		var box = document.getElementById(id);
 		if (!box) return;
-		var icons = { ok: '✓', warn: '!', alert: '!', unknown: '?' };
 		box.className = 'card status status--' + level;
 		clear(box);
-		box.appendChild(el('div', { class: 'status__icon', 'aria-hidden': 'true', text: icons[level] || '?' }));
+		// Statuspunkt, Farbe aus der Stufe (wie vor jeder Abfahrt)
+		box.appendChild(el('div', { class: 'status__icon', 'aria-hidden': 'true' }));
 		var h = el('h2', { class: 'status__title', text: title });
 		if (detail) h.appendChild(el('small', { text: detail }));
 		box.appendChild(h);

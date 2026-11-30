@@ -517,7 +517,7 @@ function test_meldungen_tabs_und_kopf()
 
     // Lagekarten sind reine Anzeige: kein Link, auch nicht bei Infrastruktur und Eilmeldungen
     $karte = nb_render_status_card('status-eil', ['level' => 'warn', 'title' => 'Eilmeldung vor 2 Std.', 'detail' => 'Streckensperrung <Elmshorn>']);
-    t_eq('<div class="card status status--warn" id="status-eil" data-ssr><div class="status__icon" aria-hidden="true">!</div><h2 class="status__title">Eilmeldung vor 2 Std.<small>Streckensperrung &lt;Elmshorn&gt;</small></h2></div>', $karte, 'Lagekarte als div ohne Link');
+    t_eq('<div class="card status status--warn" id="status-eil" data-ssr><div class="status__icon" aria-hidden="true"></div><h2 class="status__title">Eilmeldung vor 2 Std.<small>Streckensperrung &lt;Elmshorn&gt;</small></h2></div>', $karte, 'Lagekarte als div ohne Link');
     t_contains('<div class="card status status--ok" id="status-betrieb" data-ssr hidden>', nb_render_status_card('status-betrieb', ['level' => 'ok', 'title' => 'ok', 'detail' => ''], true), 'versteckte Lagekarte');
     t_contains('<a class="nav-menu__link nav-menu__link--klein" href="../faq/">', $kopf, 'FAQ im Handy-Menue');
     t_contains('href="../">Start</a>', $kopf, 'Link zur Startseite');
