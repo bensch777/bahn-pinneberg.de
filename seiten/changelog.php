@@ -200,8 +200,8 @@ function nb_datum($iso)
 <link rel="canonical" href="<?= SITE_URL ?>/changelog/">
 <meta name="robots" content="index, follow">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121211" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <?= nb_theme_head() ?>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bahn-Pinneberg.de">
