@@ -536,6 +536,196 @@ function gf_s3_ankunft($fetch, ?array $zugang, array $liste, $stadt)
     return $liste;
 }
 
+/* ---------- S-Bahn zwischen zwei Stationen (eigene Von/Nach-Auswahl) ---------- */
+
+/**
+ * Stationen der S-Bahn-Auswahl auf der Startseite: die Hamburger Stationen, an denen
+ * Pendler ein- oder aussteigen, und die S3-Strecke bis Pinneberg. pos ist die Lage
+ * zwischen Pinneberg (0) und der Innenstadt; daraus folgt die Richtung (hin = von
+ * der kleineren zur groesseren pos). Die IDs der Hamburger Stationen aus GF_STADT
+ * bleiben gleich, damit ein gemerkter Stadtbahnhof weiter gilt.
+ */
+const GF_SBAHN_STATIONEN = [
+    'altona'           => ['name' => 'Hamburg-Altona',  'kurz' => 'Altona',          'gruppe' => 'hamburg', 'pos' => 5],
+    'sternschanze'     => ['name' => 'Sternschanze',    'kurz' => 'Sternschanze',    'gruppe' => 'hamburg', 'pos' => 6],
+    'dammtor'          => ['name' => 'Dammtor',         'kurz' => 'Dammtor',         'gruppe' => 'hamburg', 'pos' => 7],
+    'stadthausbruecke' => ['name' => 'Stadthausbrücke', 'kurz' => 'Stadthausbrücke', 'gruppe' => 'hamburg', 'pos' => 6],
+    'jungfernstieg'    => ['name' => 'Jungfernstieg',   'kurz' => 'Jungfernstieg',   'gruppe' => 'hamburg', 'pos' => 7],
+    'hbf'              => ['name' => 'Hamburg Hbf',     'kurz' => 'Hbf',             'gruppe' => 'hamburg', 'pos' => 8],
+    'pinneberg'        => ['name' => 'Pinneberg',       'kurz' => 'Pinneberg',       'gruppe' => 'strecke', 'pos' => 0],
+    'thesdorf'         => ['name' => 'Thesdorf',        'kurz' => 'Thesdorf',        'gruppe' => 'strecke', 'pos' => 1],
+    'halstenbek'       => ['name' => 'Halstenbek',      'kurz' => 'Halstenbek',      'gruppe' => 'strecke', 'pos' => 2],
+    'krupunder'        => ['name' => 'Krupunder',       'kurz' => 'Krupunder',       'gruppe' => 'strecke', 'pos' => 3],
+    'eidelstedt'       => ['name' => 'Eidelstedt',      'kurz' => 'Eidelstedt',      'gruppe' => 'strecke', 'pos' => 4],
+];
+const GF_SBAHN_LINIE    = '/^S\d{1,2}$/i';  // S1, S2, S3, S5 …; AKN und RE zaehlen nicht
+const GF_SBAHN_PER_DIR  = 6;
+const GF_SBAHN_KURS_MAX = 16;                // Laufweg-Abfragen je Aufbereitung (beide Richtungen)
+define('GF_SBAHN_KURS_CACHE', NORDBAHN_CACHE_DIR . '/geofox-sbahn-kurse.json');
+
+/** Cache-Datei einer Strecke (l ist das Ende Richtung Pinneberg). */
+function gf_sbahn_cache_file($l, $o, $endung = 'json')
+{
+    return NORDBAHN_CACHE_DIR . '/geofox-sbahn-' . preg_replace('/[^a-z]/', '', $l) . '-' . preg_replace('/[^a-z]/', '', $o) . '.' . $endung;
+}
+
+/** Gueltiges Paar zweier Stationen? */
+function gf_sbahn_paar($l, $o)
+{
+    return isset(GF_SBAHN_STATIONEN[$l], GF_SBAHN_STATIONEN[$o]) && $l !== $o;
+}
+
+/**
+ * Halt am Ziel aus dem Laufweg: Index des Einstiegs (einer der Namen in $ab), danach
+ * das Ziel. ['zeit', 'ist', 'verspaetung', 'ausfall'] wenn die Fahrt dort haelt,
+ * false wenn sie nach dem Einstieg nicht hinkommt (andere Richtung oder Strecke),
+ * null wenn der Einstieg im Laufweg fehlt.
+ */
+function gf_sbahn_an(array $lauf, array $ab, $ziel)
+{
+    $ab = array_map('gf_station_norm', $ab);
+    $ziel = gf_station_norm($ziel);
+    $drin = false;
+    foreach ($lauf as $h) {
+        if (!$drin) {
+            $drin = in_array($h['norm'], $ab, true);
+            continue;
+        }
+        if ($h['norm'] === $ziel) {
+            return $h['zeit'] !== null ? ['zeit' => $h['zeit'], 'ist' => $h['ist'], 'verspaetung' => $h['verspaetung'], 'ausfall' => $h['ausfall']] : false;
+        }
+    }
+
+    return $drin ? false : null;
+}
+
+/**
+ * S-Bahn-Abfahrten an $von, die an $nach halten, in den naechsten GF_FENSTER_MIN
+ * Minuten, hoechstens GF_SBAHN_PER_DIR. Jede S-Bahn-Linie zaehlt (S1, S2, S3, …).
+ * Ob eine Fahrt am Ziel haelt, sagt ihr Laufweg (departureCourse). Fahrten derselben
+ * Linie in dieselbe Richtung (Linien-ID und Ziel) verhalten sich gleich: Haelt die
+ * erste nicht am Ziel, fallen alle weg; ist das Budget fuer Laufwege aufgebraucht,
+ * bekommt die Fahrt die Fahrzeit der ersten. Null bei Netzfehler.
+ */
+function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, array &$kurse, &$budget)
+{
+    $a = GF_SBAHN_STATIONEN[$von];
+    $b = GF_SBAHN_STATIONEN[$nach];
+    $station = gf_station($fetch, $a['name'], $now->getTimestamp(), $zugang);
+    $anfrage = [
+        'station'       => $station,
+        'time'          => gf_zeit_param($now),
+        'maxList'       => GF_MAX_LIST,
+        'maxTimeOffset' => GF_FENSTER_MIN,
+        'useRealtime'   => true,
+        'serviceTypes'  => ['SBAHN'],
+    ];
+    $antwort = gf_request('departureList', $anfrage, $fetch, $zugang);
+    if ($antwort === null) {
+        // Nimmt die GTI den Typfilter nicht an, ungefiltert; die Linie prueft unten ohnehin der Name
+        unset($anfrage['serviceTypes']);
+        $antwort = gf_request('departureList', $anfrage, $fetch, $zugang);
+    }
+    if ($antwort === null) {
+        return null;
+    }
+    $basis = gf_zeit_lesen($antwort['time'] ?? null, $now);
+    $rows = [];
+    foreach ($antwort['departures'] ?? [] as $raw) {
+        $d = gf_clean_abfahrt($raw, $basis, $a['kurz']);
+        if ($d === null || !preg_match(GF_SBAHN_LINIE, $d['linie'])) {
+            continue;
+        }
+        $d['linie'] = strtoupper($d['linie']);
+        $d['_kurs'] = gf_kurs_schluessel($raw);
+        $d['_gruppe'] = ($raw['line']['id'] ?? $d['linie']) . '|' . $d['ziel'];
+        $rows[] = $d;
+    }
+    usort($rows, function ($x, $y) {
+        return strcmp($x['zeit'], $y['zeit']);
+    });
+    $einstieg = [$a['name'], $a['kurz'], $station['name'] ?? ''];
+    $gruppen = [];
+    $out = [];
+    foreach ($rows as $d) {
+        if (count($out) >= GF_SBAHN_PER_DIR) {
+            break;
+        }
+        $g = $d['_gruppe'];
+        if (($gruppen[$g]['haelt'] ?? null) === false) {
+            continue;
+        }
+        $kurs = gf_regio_kurs($fetch, $zugang, $d, $kurse, $budget);
+        $an = $kurs ? gf_sbahn_an($kurs['lauf'], $einstieg, $b['name']) : null;
+        if ($an === false) {
+            $gruppen[$g] = ['haelt' => false];
+            continue;
+        }
+        if ($an !== null) {
+            $gruppen[$g] = ['haelt' => true, 'fahrzeit' => strtotime($an['zeit']) - strtotime($d['zeit'])];
+        } elseif (isset($gruppen[$g]['fahrzeit'])) {
+            $plan = (new DateTime($d['zeit']))->modify('+' . $gruppen[$g]['fahrzeit'] . ' seconds');
+            $ist = (clone $plan)->modify(($d['delay_min'] >= 0 ? '+' : '') . $d['delay_min'] . ' minutes');
+            $an = ['zeit' => $plan->format('c'), 'ist' => $ist->format('c'), 'verspaetung' => $d['delay_min'], 'ausfall' => false];
+        } else {
+            continue; // unbekannt, ob die Fahrt am Ziel haelt: lieber weglassen
+        }
+        unset($d['_kurs'], $d['_gruppe']);
+        $d['an'] = ['name' => $b['kurz']] + $an;
+        $out[] = $d;
+    }
+
+    return $out;
+}
+
+/** Beide Richtungen einer Strecke: hin von l (Richtung Pinneberg) nach o, rueck von o nach l. */
+function gf_sbahn_build($l, $o, $fetch = null, ?DateTime $now = null, ?array $zugang = null)
+{
+    if (!gf_sbahn_paar($l, $o)) {
+        return null;
+    }
+    $now = $now ?? new DateTime('now', new DateTimeZone('Europe/Berlin'));
+    $kurse = nordbahn_read_json(GF_SBAHN_KURS_CACHE);
+    $kurse = is_array($kurse) ? array_filter($kurse, 'gf_regio_kurs_gilt') : [];
+    $vorher = count($kurse);
+    $budget = GF_SBAHN_KURS_MAX;
+    $hin = gf_sbahn_richtung($fetch, $now, $zugang, $l, $o, $kurse, $budget);
+    $rueck = gf_sbahn_richtung($fetch, $now, $zugang, $o, $l, $kurse, $budget);
+    if (count($kurse) !== $vorher || $budget < GF_SBAHN_KURS_MAX) {
+        nordbahn_write_json(GF_SBAHN_KURS_CACHE, array_filter($kurse, 'gf_regio_kurs_gilt'));
+    }
+    if ($hin === null && $rueck === null) {
+        return null;
+    }
+
+    return [
+        'ok'         => true,
+        'fetched_at' => $now->format('c'),
+        'l'          => ['id' => $l] + GF_SBAHN_STATIONEN[$l],
+        'o'          => ['id' => $o] + GF_SBAHN_STATIONEN[$o],
+        'quellen'    => ['hin' => $hin !== null, 'rueck' => $rueck !== null],
+        'richtungen' => ['hin' => $hin ?? [], 'rueck' => $rueck ?? []],
+    ];
+}
+
+function gf_sbahn_leer()
+{
+    return ['ok' => false, 'fetched_at' => null, 'richtungen' => null];
+}
+
+/** Stand der Strecke aus dem Cache, bei Bedarf erneuert (wie gf_cached). */
+function gf_sbahn_cached($l, $o, $fetch = null, ?DateTime $now = null, ?array $zugang = null)
+{
+    $zugang = $zugang ?? gf_zugang();
+    if (($zugang === null && $fetch === null) || !gf_sbahn_paar($l, $o)) {
+        return gf_sbahn_leer();
+    }
+
+    return gf_cache_lauf(gf_sbahn_cache_file($l, $o), gf_sbahn_cache_file($l, $o, 'lock'), $now, function () use ($l, $o, $fetch, $now, $zugang) {
+        return gf_sbahn_build($l, $o, $fetch, $now, $zugang);
+    }, gf_sbahn_leer());
+}
+
 /* ---------- DB Regio ---------- */
 
 /**

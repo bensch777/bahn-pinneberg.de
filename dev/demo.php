@@ -456,6 +456,60 @@ function demo_s3($szenario, DateTime $now, $stadt = GF_STADT_DEFAULT)
 }
 
 /**
+ * S-Bahn zwischen zwei Stationen im Format von gf_sbahn_build (api/sbahn). Vereinfachtes
+ * Netz: S3 haelt ueberall ausser Sternschanze und Dammtor, S1 nur in der Stadt
+ * (Altona, Stadthausbruecke, Jungfernstieg, Hbf), S5 ueber Sternschanze und Dammtor.
+ */
+function demo_sbahn($szenario, DateTime $now, $l, $o)
+{
+    $linien = [
+        'S3' => ['takt' => 10, 'versatz' => 4, 'stadt' => ['Neugraben', 'Stade'], 'raus' => ['Pinneberg'], 'ohne' => ['sternschanze', 'dammtor']],
+        'S1' => ['takt' => 10, 'versatz' => 1, 'stadt' => ['Poppenbüttel', 'Airport'], 'raus' => ['Wedel', 'Blankenese'], 'nur' => ['altona', 'stadthausbruecke', 'jungfernstieg', 'hbf']],
+        'S5' => ['takt' => 20, 'versatz' => 8, 'stadt' => ['Neugraben'], 'raus' => ['Elbgaustraße'], 'nur' => ['altona', 'sternschanze', 'dammtor', 'hbf']],
+    ];
+    $start = (clone $now)->setTime((int) $now->format('H'), 0, 0);
+    $richtungen = [];
+    foreach (['hin' => [$l, $o], 'rueck' => [$o, $l]] as $key => [$von, $nach]) {
+        $fahrzeit = 3 + 4 * abs(GF_SBAHN_STATIONEN[$nach]['pos'] - GF_SBAHN_STATIONEN[$von]['pos']);
+        $rows = [];
+        foreach ($linien as $linie => $li) {
+            $haelt = function ($id) use ($li) {
+                return isset($li['nur']) ? in_array($id, $li['nur'], true) : !in_array($id, $li['ohne'], true);
+            };
+            if (!$haelt($von) || !$haelt($nach)) {
+                continue;
+            }
+            $ziele = $key === 'hin' ? $li['stadt'] : $li['raus'];
+            for ($i = 0; $i < 12; $i++) {
+                $plan = (clone $start)->modify('+' . ($li['versatz'] + ($key === 'rueck' ? 3 : 0) + $i * $li['takt']) . ' minutes');
+                if ($plan < $now || $plan->getTimestamp() > $now->getTimestamp() + GF_FENSTER_MIN * 60) {
+                    continue;
+                }
+                $delay = $szenario === 'stoerung' && $linie === 'S3' ? [0, 6, 0, 8, 0, 5][$i % 6] : 0;
+                $ausfall = $szenario === 'stoerung' && $linie === 'S3' && $key === 'hin' && $i === 2;
+                $an = (clone $plan)->modify('+' . $fahrzeit . ' minutes');
+                $rows[] = [
+                    'zeit' => $plan->format('c'), 'ist' => (clone $plan)->modify('+' . $delay . ' minutes')->format('c'), 'linie' => $linie,
+                    'ziel' => $ziele[$i % count($ziele)], 'ab' => GF_SBAHN_STATIONEN[$von]['kurz'], 'delay_min' => $delay, 'ausfall' => $ausfall,
+                    'gleis' => $key === 'hin' ? '1' : '2', 'extra' => false,
+                    'an' => ['name' => GF_SBAHN_STATIONEN[$nach]['kurz'], 'zeit' => $an->format('c'), 'ist' => (clone $an)->modify('+' . $delay . ' minutes')->format('c'), 'verspaetung' => $delay, 'ausfall' => $ausfall],
+                ];
+            }
+        }
+        usort($rows, function ($a, $b) {
+            return strcmp($a['zeit'], $b['zeit']);
+        });
+        $richtungen[$key] = array_slice($rows, 0, GF_SBAHN_PER_DIR);
+    }
+
+    return [
+        'ok' => true, 'fetched_at' => $now->format('c'),
+        'l' => ['id' => $l] + GF_SBAHN_STATIONEN[$l], 'o' => ['id' => $o] + GF_SBAHN_STATIONEN[$o],
+        'quellen' => ['hin' => true, 'rueck' => true], 'richtungen' => $richtungen,
+    ];
+}
+
+/**
  * DB Regio eines Heimatbahnhofs im Format von gf_regio_build (api/regio). In der Demo
  * halten RE nur in Elmshorn: RE7 zum und vom Hbf, RE6 nach und ab Altona.
  */
@@ -605,6 +659,13 @@ function demo_seed($szenario, ?DateTime $now = null)
     }
     foreach (array_keys(GF_STADT) as $stadt) {
         nordbahn_write_json(gf_cache_file($stadt), demo_s3($szenario, $now, $stadt));
+    }
+    foreach (array_keys(GF_SBAHN_STATIONEN) as $l) {
+        foreach (array_keys(GF_SBAHN_STATIONEN) as $o) {
+            if ($l !== $o) {
+                nordbahn_write_json(gf_sbahn_cache_file($l, $o), demo_sbahn($szenario, $now, $l, $o));
+            }
+        }
     }
     foreach (array_keys(GF_REGIO_HEIMAT) as $bhf) {
         nordbahn_write_json(gf_regio_cache_file($bhf), demo_regio($szenario, $now, $bhf));

@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-11-30', [
+        ['S-Bahn mit eigener Von/Nach-Auswahl', 'Fällt die Nordbahn aus, steht der Bereich „S-Bahn“ jetzt direkt unter den nächsten Zügen und hat eine eigene Leiste „Von … Nach …“. Zur Wahl stehen Altona, Sternschanze, Dammtor, Stadthausbrücke, Jungfernstieg und Hamburg Hbf sowie Pinneberg, Thesdorf, Halstenbek, Krupunder und Eidelstedt. Die Tafel zeigt alle S-Bahnen, die am Ziel halten, also zum Beispiel von Jungfernstieg nach Altona die S1 und die S3, jeweils mit der Ankunft dort. Pinneberg mit einer Hamburger Station bleibt gemerkt, jede andere Wahl gilt bis Tagesende. Die S-Bahn erscheint wie bisher nur bei einer Störung der Nordbahn.'],
+    ]],
     ['2026-11-29', [
         ['Verspätung: die neue Zeit steht groß da', 'Ist ein Zug verspätet, steht in der Abfahrtstafel jetzt groß und rot die Zeit, zu der er voraussichtlich fährt. Darunter steht die Planzeit durchgestrichen mit „+9“. Bisher war es umgekehrt, die Zeit, auf die es ankommt, war die kleinste in der Zeile. Genauso bei der Ankunft („an Prisdorf 22:49“ mit durchgestrichener Planzeit), bei der S3 und im aufgeklappten Laufweg. Die eigene Zeile für den Halt am Dammtor entfällt, die Zeit dort steht im Laufweg; nur wenn der Halt ausfällt, steht es weiter in der Tafel.'],
         ['Kompakter Footer auf dem Handy', 'Auf dem Handy ist der Footer nur noch etwa ein Drittel so hoch: Feedback, häufige Fragen, „Was ist neu“ und „In Claude und ChatGPT“ stehen in einer Zeile, die Kanäle auf Telegram und X als kleine Knöpfe darunter, ganz unten der Hinweis auf das private Projekt mit Impressum und Nutzungsbedingungen. Am Computer bleibt der Footer, wie er war.'],
