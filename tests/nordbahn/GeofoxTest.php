@@ -587,3 +587,37 @@ function test_render_sbahn_route()
     t_eq(count(GF_SBAHN_STATIONEN), count($st), 'alle Stationen fuer das Script');
     t_eq(true, count(array_diff(array_keys(GF_STADT), array_column($st, 'id'))) === 0, 'gemerkte Stadtbahnhoefe bleiben waehlbar');
 }
+
+function test_sbahn_linie_ohne_laufweg_blockiert_nicht()
+{
+    // Die S7 kommt zuerst und oft, ihr Laufweg fehlt aber. Sie darf das Budget nicht
+    // aufbrauchen: je Aufbau ein Versuch, danach wartet sie, und die S3 wird geklaert.
+    $dep = function ($linie, $ziel, $offset, $sid) {
+        return ['line' => ['name' => $linie, 'direction' => $ziel, 'origin' => 'X', 'id' => 'SBH:' . $linie], 'timeOffset' => $offset, 'serviceId' => $sid, 'platform' => 'Gleis 1'];
+    };
+    $fetch = function ($method, $json) use ($dep) {
+        $body = json_decode($json, true);
+        if ($method === 'departureList') {
+            return json_encode(['returnCode' => 'OK', 'time' => ['date' => '15.10.2026', 'time' => '10:00'], 'departures' => [
+                $dep('S7', 'Ohlsdorf', 1, 71), $dep('S7', 'Ohlsdorf', 3, 72), $dep('S7', 'Ohlsdorf', 5, 73), $dep('S3', 'Stade', 6, 31), $dep('S3', 'Stade', 16, 32),
+            ]]);
+        }
+        if ($method === 'departureCourse' && $body['serviceId'] >= 31 && $body['serviceId'] <= 32) {
+            return json_encode(['returnCode' => 'OK', 'courseElements' => [
+                ['fromStation' => ['name' => 'Altona'], 'depTime' => '2026-10-15T10:' . ($body['serviceId'] === 31 ? '06' : '16') . ':00.000+0200', 'toStation' => ['name' => 'Jungfernstieg'], 'arrTime' => '2026-10-15T10:' . ($body['serviceId'] === 31 ? '14' : '24') . ':00.000+0200'],
+            ]]);
+        }
+        if ($method === 'departureCourse') {
+            return null;
+        }
+        return json_encode(['returnCode' => 'OK', 'results' => []]);
+    };
+    $budget = 2;
+    $kurse = [];
+    $gruppen = [];
+    $r = gf_sbahn_richtung($fetch, t_now(), t_gf_zugang(), 'altona', 'jungfernstieg', $kurse, $budget, $gruppen);
+    t_eq(['S3', 'S3'], array_column($r, 'linie'), 'S3 trotz fehlender S7-Laufwege');
+    t_eq(['10:14', '10:24'], [t_uhr($r[0]['an']['zeit']), t_uhr($r[1]['an']['zeit'])], 'Ankunft Jungfernstieg');
+    t_eq(null, gf_sbahn_linien($gruppen, 'altona', 'jungfernstieg')['SBH:S7|Ohlsdorf'], 'S7 noch unbekannt');
+    t_eq(true, gf_sbahn_linien($gruppen, 'altona', 'jungfernstieg')['SBH:S3|Stade'], 'S3 haelt');
+}

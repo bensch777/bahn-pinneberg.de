@@ -560,8 +560,9 @@ const GF_SBAHN_STATIONEN = [
 ];
 const GF_SBAHN_LINIE    = '/^S\d{1,2}$/i';  // S1, S2, S3, S5 …; AKN und RE zaehlen nicht
 const GF_SBAHN_PER_DIR  = 6;
-const GF_SBAHN_KURS_MAX = 12;                // Laufweg-Abfragen je Richtung und Aufbereitung
+const GF_SBAHN_KURS_MAX = 16;                // Laufweg-Abfragen je Richtung und Aufbereitung
 const GF_SBAHN_GRUPPEN_TTL = 21600;          // so lange gilt, ob eine Linie in eine Richtung am Ziel haelt (6 h)
+const GF_SBAHN_FEHLER_TTL = 900;             // so lange wartet eine Linie, deren Laufweg nicht kam
 define('GF_SBAHN_KURS_CACHE', NORDBAHN_CACHE_DIR . '/geofox-sbahn-kurse.json');
 define('GF_SBAHN_GRUPPEN_CACHE', NORDBAHN_CACHE_DIR . '/geofox-sbahn-gruppen.json');
 
@@ -654,17 +655,30 @@ function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, a
         $kurs = gf_regio_kurs($fetch, $zugang, $d, $kurse, $budget);
         return $kurs ? gf_sbahn_an($kurs['lauf'], $einstieg, $b['name']) : null;
     };
-    // 1. Unbekannte Gruppen klaeren: je Gruppe der Laufweg ihrer ersten Fahrt
+    // 1. Unbekannte Gruppen klaeren: je Gruppe ein Versuch mit ihrer ersten Fahrt. Liefert
+    // der Laufweg nichts, wartet die Gruppe GF_SBAHN_FEHLER_TTL Sekunden; sonst wuerde sie
+    // bei jedem Aufbau das Budget zuerst verbrauchen und spaetere Linien bekaemen keins.
+    $versucht = [];
     foreach ($rows as $d) {
         $g = $d['_gruppe'];
-        if (isset($gruppen[$g]) && $jetzt - (int) $gruppen[$g]['stand'] < GF_SBAHN_GRUPPEN_TTL) {
+        if (isset($versucht[$g])) {
             continue;
+        }
+        $versucht[$g] = true;
+        $e = $gruppen[$g] ?? null;
+        if ($e && $jetzt - (int) $e['stand'] < (isset($e['haelt']) ? GF_SBAHN_GRUPPEN_TTL : GF_SBAHN_FEHLER_TTL)) {
+            continue;
+        }
+        if ($budget <= 0 && gf_sbahn_kurs_offen($d, $kurse)) {
+            continue; // kein Budget mehr: naechster Aufbau
         }
         $an = $ankunft($d);
         if ($an === false) {
             $gruppen[$g] = ['haelt' => false, 'stand' => $jetzt];
         } elseif ($an !== null) {
             $gruppen[$g] = ['haelt' => true, 'fahrzeit' => strtotime($an['zeit']) - strtotime($d['zeit']), 'stand' => $jetzt];
+        } else {
+            $gruppen[$g] = ['stand' => $jetzt]; // Laufweg fehlt: spaeter noch einmal
         }
     }
     // 2. Zeilen der Gruppen, die am Ziel halten, mit Ankunft
@@ -681,10 +695,14 @@ function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, a
         if ($an === false) {
             continue; // diese Fahrt endet heute vorher oder laesst den Halt aus
         }
+        $plan = (new DateTime($d['zeit']))->modify('+' . (int) $gr['fahrzeit'] . ' seconds');
         if ($an === null) {
-            $plan = (new DateTime($d['zeit']))->modify('+' . (int) $gr['fahrzeit'] . ' seconds');
-            $ist = (clone $plan)->modify(($d['delay_min'] >= 0 ? '+' : '') . $d['delay_min'] . ' minutes');
-            $an = ['zeit' => $plan->format('c'), 'ist' => $ist->format('c'), 'verspaetung' => $d['delay_min'], 'ausfall' => false];
+            $an = ['zeit' => $plan->format('c'), 'ist' => $plan->format('c'), 'verspaetung' => 0, 'ausfall' => false];
+        }
+        // Faehrt der Zug spaeter ab, als der (gecachte) Laufweg fuer das Ziel sagt, gilt die Abfahrt
+        if (!$d['ausfall'] && $d['delay_min'] > $an['verspaetung']) {
+            $an['verspaetung'] = $d['delay_min'];
+            $an['ist'] = (new DateTime($an['zeit']))->modify('+' . $d['delay_min'] . ' minutes')->format('c');
         }
         unset($d['_kurs'], $d['_gruppe']);
         $d['an'] = ['name' => $b['kurz']] + $an;
@@ -692,6 +710,28 @@ function gf_sbahn_richtung($fetch, DateTime $now, ?array $zugang, $von, $nach, a
     }
 
     return $out;
+}
+
+/** Gemerkte Linien einer Richtung: "Linien-ID|Ziel" => true, false oder null. */
+function gf_sbahn_linien(array $gruppen, $von, $nach)
+{
+    $out = [];
+    foreach ($gruppen as $g => $e) {
+        if (strpos($g, $von . '>' . $nach . '|') === 0) {
+            $out[substr($g, strlen($von . '>' . $nach . '|'))] = $e['haelt'] ?? null;
+        }
+    }
+    ksort($out);
+
+    return $out;
+}
+
+/** Braucht die Fahrt fuer ihren Laufweg eine neue Abfrage (nicht im Cache)? */
+function gf_sbahn_kurs_offen(array $d, array $kurse)
+{
+    $k = $d['_kurs'] ?? null;
+
+    return !is_array($k) || !isset($kurse[$k['lineKey'] . '|' . $k['serviceId'] . '|' . substr($d['zeit'], 0, 10)]['halte']);
 }
 
 /** Beide Richtungen einer Strecke: hin von l (Richtung Pinneberg) nach o, rueck von o nach l. */
@@ -732,6 +772,8 @@ function gf_sbahn_build($l, $o, $fetch = null, ?DateTime $now = null, ?array $zu
         'o'          => ['id' => $o] + GF_SBAHN_STATIONEN[$o],
         'quellen'    => ['hin' => $hin !== null, 'rueck' => $rueck !== null],
         'richtungen' => ['hin' => $hin ?? [], 'rueck' => $rueck ?? []],
+        // Zur Diagnose: welche Linie in welcher Richtung am Ziel haelt (true/false, null = Laufweg fehlt noch)
+        'linien'     => ['hin' => gf_sbahn_linien($gruppen, $l, $o), 'rueck' => gf_sbahn_linien($gruppen, $o, $l)],
     ];
 }
 
