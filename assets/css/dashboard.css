@@ -1095,7 +1095,7 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .js #abfahrten .dep, .js #abfahrten .board__empty, .js #abfahrten .dep-lauf {
 	background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
-.js #abfahrten .dep { padding: 12px 14px; border-radius: 14px; box-shadow: var(--shadow); }
+.js #abfahrten .dep { padding: 10px 14px; border-radius: 14px; box-shadow: var(--shadow); }
 .js #abfahrten .board__empty { padding: 14px; border-radius: 14px; box-shadow: var(--shadow); }
 .js #abfahrten .dep--lauf { padding-right: 32px; }
 .js #abfahrten .dep--lauf::after { right: 16px; top: 21px; }
@@ -1114,6 +1114,10 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .dep.dep--karte { display: block; }
 .zk__kopf { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .zk__route { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; font-size: 15px; font-weight: 600; }
+.zk__route .dep__ab { font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
+/* Kopf bleibt einzeilig: der lange Bahnhofsname ist wichtiger als das Zugziel, das notfalls kuerzer wird */
+.zk__route { flex-wrap: nowrap; }
+.zk__route .dep__ziel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zk__route .dep__ab { margin: 0; }
 .zk__route .dep__ziel { font-weight: 600; }
 .zk__pd { display: inline-flex; align-items: center; flex: 0 0 auto; }
@@ -1123,34 +1127,45 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 	margin-left: auto; flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
 	font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink-2);
 }
-.dep--next .zk__pille { background: color-mix(in srgb, var(--series) 16%, transparent); color: var(--series); }
+.zk__pille--bald, .dep--next .zk__pille { background: color-mix(in srgb, var(--series) 16%, transparent); color: var(--series); }
 .zk__pille--rot, .dep--next .zk__pille--rot { background: color-mix(in srgb, var(--critical) 14%, transparent); color: var(--critical-text); }
-.zk__fahrt { display: grid; grid-template-columns: auto minmax(24px, 1fr) auto; align-items: center; gap: 0 12px; margin-top: 10px; }
+.zk__fahrt { display: grid; grid-template-columns: auto minmax(24px, 1fr) auto; align-items: center; gap: 0 12px; margin-top: 6px; }
 .zk__info--ab { grid-column: 1 / 3; }
 .zk__fahrt--ohne-an .zk__strecke { visibility: hidden; }
 .zk__zeit { font-size: 24px; font-weight: 700; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .zk__ist { color: var(--critical-text); }
 .zk__plan { font-size: 14px; font-weight: 500; color: var(--muted); text-decoration-thickness: 1.5px; }
 .zk__weg { color: var(--critical-text); text-decoration: line-through; text-decoration-thickness: 2px; }
-.zk__info { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.zk__info { font-size: 13px; color: var(--muted); margin-top: 0; white-space: nowrap; }
 .zk__gleis { font-weight: 600; color: var(--ink-2); }
 .zk__gleis--neu { color: var(--series-2); }
 .zk__gleis s { color: var(--muted); font-weight: 500; }
 .zk__an { text-align: right; }
 .zk__strecke { display: flex; align-items: center; }
-.zk__punkt { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--series); background: var(--surface); }
+.zk__punkt { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--series); background: var(--surface); }
 .zk__punkt--ziel { border-color: var(--muted); }
-.zk__strich { flex: 1; height: 2px; background: linear-gradient(90deg, var(--series), var(--line)); }
+.zk__strich { flex: 1; height: 1.5px; background: linear-gradient(90deg, color-mix(in srgb, var(--series) 60%, transparent), var(--line)); }
 .dep--cancelled .zk__punkt { border-color: var(--critical); }
 .dep--cancelled .zk__strich { background: repeating-linear-gradient(90deg, var(--critical) 0 6px, transparent 6px 10px); }
-.zk__hinweise { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.zk__hinweise { margin-top: 8px; padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 12%, transparent); }
+/* Kurz halten: je Hinweis eine Zeile, der ganze Text steht in der aufgeklappten Fahrt */
 .zk__hinweise small { display: block; font-size: 13px; color: var(--ink-2); }
+.zk__hinweise small:not([class]) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Ausfall mit Ersatz: was man stattdessen tun kann, abgesetzt vom Stoerungshinweis */
+.zk__alt { margin-top: 8px; padding: 6px 10px; border-radius: 8px; border-left: 3px solid var(--series); background: color-mix(in srgb, var(--series) 10%, transparent); font-size: 14px; }
+.zk__alt-titel { display: block; font-size: 12px; font-weight: 700; color: var(--series); text-transform: uppercase; letter-spacing: 0.04em; }
+.zk__alt-zeile b { font-weight: 700; color: var(--ink); }
+.zk__alt-zeile s { color: var(--muted); }
+.lauf__hinweis { margin: 8px 0 4px; font-size: 13px; color: var(--ink-2); }
+.abf-stand { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.abf-stand:empty { display: none; }
+.abf-stand__knopf { font: inherit; font-weight: 600; color: var(--series); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
 .zk__hinweise small + small { margin-top: 2px; }
 .zk__hinweise .dep__ersatz { color: var(--ink) !important; }
 .dep--cancelled .zk__route, .dep--cancelled .linie { opacity: 0.75; }
-.js #abfahrten .dep--karte.dep--lauf::after { top: 22px; }
-.js #abfahrten .dep--karte.dep--offen::after { top: 25px; }
-.js #abfahrten .dep--skelett { min-height: 104px; }
+.js #abfahrten .dep--karte.dep--lauf::after { top: 20px; }
+.js #abfahrten .dep--karte.dep--offen::after { top: 23px; }
+.js #abfahrten .dep--skelett { min-height: 92px; }
 @media (max-width: 380px) {
 	.zk__zeit { font-size: 21px; }
 	.zk__fahrt { gap: 0 8px; }
