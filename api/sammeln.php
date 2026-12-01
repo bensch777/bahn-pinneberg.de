@@ -11,7 +11,8 @@
  * in der letzten Minute schon geholt hat, wird nicht neu gefragt. Die Tafeln von
  * Hbf, Altona und Dammtor (dazu Pinneberg, Elmshorn) holt ein Lauf nur einmal
  * (abf_tafel_memo), also hoechstens 15 statt 48 Tafeln. Zugauskuenfte sind je
- * Zug fuenf Minuten gecacht und fuer alle Bahnhoefe dieselben.
+ * Zug fuenf Minuten gecacht und fuer alle Bahnhoefe dieselben. Die Tafeln holt
+ * der Lauf vorab alle gleichzeitig, mit laengerem Timeout (abf_timeout).
  *
  * In ZL_SAMMELN_PAUSE (nachts) ruht der Lauf, und es laeuft immer nur einer.
  * Die Antwort nennt Dauer, abgefragte Tafeln und den Stand je Bahnhof.
@@ -62,9 +63,23 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
 }
 
 ignore_user_abort(true);
-set_time_limit(150);
+set_time_limit(240);
 $start = microtime(true);
 abf_tafel_memo(true);
+abf_timeout(true); // niemand wartet auf die Antwort: ein langsamer Monitor darf laenger brauchen
+// Alle noetigen Tafeln auf einmal holen statt Bahnhof fuer Bahnhof: antwortet der Monitor
+// langsam, dauert der Lauf so einmal die Wartezeit statt zwoelfmal
+$vorladen = [];
+foreach (array_keys(NORDBAHN_BAHNHOEFE) as $bhf) {
+    $c = nordbahn_read_json(abf_cache_datei($bhf));
+    if (is_array($c) && isset($c['fetched_at']) && time() - strtotime($c['fetched_at']) < ABF_TTL) {
+        continue; // abf_cached fragt hier gar nicht
+    }
+    $vorladen = array_merge($vorladen, [$bhf], array_keys(ABF_STADT), [ABF_DAMMTOR], array_keys(abf_startbahnhoefe($bhf)));
+}
+if ($vorladen) {
+    abf_tafeln_holen(array_map('abf_url', array_unique($vorladen)));
+}
 $bahnhoefe = [];
 foreach (array_keys(NORDBAHN_BAHNHOEFE) as $bhf) {
     $r = abf_cached($bhf);

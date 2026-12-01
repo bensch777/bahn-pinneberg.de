@@ -532,3 +532,56 @@ function test_laufweg_ab_einstieg_mit_prognose()
     t_eq('Itzehoe', end($rueck)['name'], 'bis zum Ende des Zuges');
     t_eq(null, t_zeile($r, 'rueck', '28542')['lauf'], 'ohne Zugauskunft kein Laufweg');
 }
+
+// --- Langsamer Stationsmonitor: Luecken aus dem alten Stand ------------------
+
+function test_luecken_heimat_tafel_fehlt()
+{
+    $now = t_now()->getTimestamp();
+    $alt = abf_luecken_fuellen(t_build(t_standard()), null, $now);
+    $alt['fetched_at'] = date('c', $now - 20 * 60);
+    $alt['quellen_stand']['APD'] = $alt['fetched_at'];
+    $neu = abf_luecken_fuellen(t_build(t_standard(['APD' => null])), $alt, $now);
+    t_eq(t_zuege($alt, 'hin'), t_zuege($neu, 'hin'), 'Hinrichtung aus dem alten Stand');
+    t_eq(true, $neu['richtungen']['hin'][0]['alt'], 'als alt markiert');
+    t_eq(['APD' => $alt['fetched_at']], $neu['luecken'], 'Luecke mit letztem Stand');
+    t_eq($alt['fetched_at'], $neu['quellen_stand']['APD'], 'Stand der Heimat-Tafel bleibt der alte');
+    t_eq(false, abf_leer_unplausibel($neu, $alt, $now), 'gefuellt ist plausibel, wird gespeichert');
+    t_eq(false, isset($neu['richtungen']['rueck'][0]['alt']), 'Rueckrichtung frisch');
+
+    $altAlt = $alt;
+    $altAlt['quellen_stand']['APD'] = date('c', $now - ABF_LUECKE_MAX - 1);
+    $neu = abf_luecken_fuellen(t_build(t_standard(['APD' => null])), $altAlt, $now);
+    t_eq([], t_zuege($neu, 'hin'), 'zu alter Stand wird nicht uebernommen');
+    t_eq(['APD' => null], $neu['luecken'], 'Luecke ohne Stand');
+}
+
+function test_luecken_hamburger_tafel_fehlt()
+{
+    $now = t_now()->getTimestamp();
+    $alt = abf_luecken_fuellen(t_build(t_standard()), null, $now - 120);
+    $neu = abf_luecken_fuellen(t_build(t_standard(['AA' => null])), $alt, $now);
+    t_eq(t_zuege($alt, 'rueck'), t_zuege($neu, 'rueck'), 'Altona-Zuege aus dem alten Stand');
+    foreach ($neu['richtungen']['rueck'] as $row) {
+        t_eq($row['ab'] === 'Altona', !empty($row['alt']), 'nur die Altona-Zeilen sind alt: ' . $row['zug']);
+    }
+    t_eq(['AA'], array_keys($neu['luecken']), 'Luecke Altona');
+}
+
+function test_luecken_alles_da()
+{
+    $now = t_now()->getTimestamp();
+    $alt = abf_luecken_fuellen(t_build(t_standard()), null, $now - 60);
+    $neu = abf_luecken_fuellen(t_build(t_standard()), $alt, $now);
+    t_eq(false, isset($neu['luecken']), 'keine Luecken');
+    t_eq(t_build(t_standard())['richtungen'], $neu['richtungen'], 'Zeilen unveraendert');
+}
+
+function test_timeout_hintergrund()
+{
+    t_eq(ABF_TIMEOUT, abf_timeout(), 'Besucher wartet: kurzer Timeout');
+    abf_timeout(true);
+    t_eq(ABF_TIMEOUT_HINTERGRUND, abf_timeout(), 'Hintergrund: laenger');
+    abf_timeout(false);
+    t_eq(ABF_TIMEOUT, abf_timeout(), 'zurueckgesetzt');
+}

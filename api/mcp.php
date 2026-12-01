@@ -178,6 +178,9 @@ function nb_mcp_werkzeug($name, array $args, array $q)
             return nb_mcp_text('Für ' . $bhfName . ' gibt es gerade keine Abfahrtsdaten, der Stationsmonitor der Nordbahn antwortet nicht.', true);
         }
         $text = '# Nächste Züge ab ' . $bhfName . "\n\n" . nb_mcp_abgerufen($now) . ' Stand der Tafel ' . nb_fmt_wann(nb_ts($abf['fetched_at']), $now) . ".\n\n";
+        if (!empty($abf['luecken'])) {
+            $text .= 'Hinweis: Der Stationsmonitor antwortet gerade nur teilweise. Fehlende Tafeln sind mit dem letzten bekannten Stand ergänzt, soweit vorhanden; eine leere Richtung heißt dann nicht, dass kein Zug fährt.' . "\n\n";
+        }
         $teile = ['hamburg' => ['hin', $bhfName . ' → Hamburg'], 'zurueck' => ['rueck', 'Hamburg → ' . $bhfName]];
         foreach ($teile as $art => [$feld, $kopf]) {
             if ($richtung !== 'beide' && $richtung !== $art) {
