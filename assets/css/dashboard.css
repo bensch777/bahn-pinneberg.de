@@ -1109,6 +1109,54 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .js #abfahrten .dep--mein { background: color-mix(in srgb, var(--series) 8%, var(--surface)); box-shadow: var(--shadow); }
 .js #abfahrten .dep--mein.dep--offen + .dep-lauf { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
 
+/* Zugkarte (zugKarte in dashboard.js): Kopf mit Linie, Ziel und Status, darunter Abfahrt
+   links und Ankunft rechts mit einer Linie dazwischen, Hinweise in einer eigenen Box */
+.dep.dep--karte { display: block; }
+.zk__kopf { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.zk__route { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; font-size: 15px; font-weight: 600; }
+.zk__route .dep__ab { margin: 0; }
+.zk__route .dep__ziel { font-weight: 600; }
+.zk__pd { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.zk__pd .pd-symbol__text { display: none; }
+.zk__mein { font-size: 12px; font-weight: 600; color: var(--series); white-space: nowrap; }
+.zk__pille {
+	margin-left: auto; flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+	font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--ink-2);
+}
+.dep--next .zk__pille { background: color-mix(in srgb, var(--series) 16%, transparent); color: var(--series); }
+.zk__pille--rot, .dep--next .zk__pille--rot { background: color-mix(in srgb, var(--critical) 14%, transparent); color: var(--critical-text); }
+.zk__fahrt { display: grid; grid-template-columns: auto minmax(24px, 1fr) auto; align-items: center; gap: 0 12px; margin-top: 10px; }
+.zk__info--ab { grid-column: 1 / 3; }
+.zk__fahrt--ohne-an .zk__strecke { visibility: hidden; }
+.zk__zeit { font-size: 24px; font-weight: 700; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.zk__ist { color: var(--critical-text); }
+.zk__plan { font-size: 14px; font-weight: 500; color: var(--muted); text-decoration-thickness: 1.5px; }
+.zk__weg { color: var(--critical-text); text-decoration: line-through; text-decoration-thickness: 2px; }
+.zk__info { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.zk__gleis { font-weight: 600; color: var(--ink-2); }
+.zk__gleis--neu { color: var(--series-2); }
+.zk__gleis s { color: var(--muted); font-weight: 500; }
+.zk__an { text-align: right; }
+.zk__strecke { display: flex; align-items: center; }
+.zk__punkt { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--series); background: var(--surface); }
+.zk__punkt--ziel { border-color: var(--muted); }
+.zk__strich { flex: 1; height: 2px; background: linear-gradient(90deg, var(--series), var(--line)); }
+.dep--cancelled .zk__punkt { border-color: var(--critical); }
+.dep--cancelled .zk__strich { background: repeating-linear-gradient(90deg, var(--critical) 0 6px, transparent 6px 10px); }
+.zk__hinweise { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.zk__hinweise small { display: block; font-size: 13px; color: var(--ink-2); }
+.zk__hinweise small + small { margin-top: 2px; }
+.zk__hinweise .dep__ersatz { color: var(--ink) !important; }
+.dep--cancelled .zk__route, .dep--cancelled .linie { opacity: 0.75; }
+.js #abfahrten .dep--karte.dep--lauf::after { top: 22px; }
+.js #abfahrten .dep--karte.dep--offen::after { top: 25px; }
+.js #abfahrten .dep--skelett { min-height: 104px; }
+@media (max-width: 380px) {
+	.zk__zeit { font-size: 21px; }
+	.zk__fahrt { gap: 0 8px; }
+	.zk__plan { font-size: 13px; }
+}
+
 /* Statistik: Filterleiste, Legende und Verlauf je Tag */
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
 .legende li { display: inline-flex; align-items: center; gap: 6px; }
