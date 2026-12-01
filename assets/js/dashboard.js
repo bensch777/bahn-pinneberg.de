@@ -1048,6 +1048,75 @@
 		return out;
 	}
 
+	/**
+	 * Eine Fahrt als Karte: oben Linie, Ziel bzw. Startbahnhof und rechts der Status (Countdown,
+	 * "+9 Min" oder "faellt aus"); darunter links die Abfahrt, rechts die Ankunft mit einer Linie
+	 * dazwischen, Gleis und Wagen klein unter der Abfahrt; Hinweise in einer eigenen Box.
+	 * dest ist das fertige Ziel-Element: seine Chips wandern in den Kopf, seine Zeilen
+	 * (small) in die Hinweisbox. an ist ankunft(d, key) oder null.
+	 */
+	function zugKarte(d, cls, late, dest, an, mein) {
+		var kopf = el('div', { class: 'zk__kopf' }, [linieTag(d.linie)]);
+		var route = el('div', { class: 'zk__route', title: d.ziel });
+		var hinweise = [];
+		var pd = null;
+		Array.prototype.slice.call(dest.childNodes).forEach(function (n) {
+			if (n.nodeType === 1 && n.classList.contains('dep__pd')) pd = n;
+			else if (n.nodeType === 1 && n.tagName === 'SMALL') hinweise.push(n);
+			else route.appendChild(n);
+		});
+		kopf.appendChild(route);
+		// Pendlermeldung: nur das Symbol im Kopf, der Text steht in der aufgeklappten Fahrt
+		if (pd) kopf.appendChild(el('span', { class: 'zk__pd' }, Array.prototype.slice.call(pd.childNodes)));
+		if (mein) kopf.appendChild(el('span', { class: 'zk__mein', text: 'Mein Zug' }));
+		var cd = d.ausfall ? '' : fmtCountdown(d.ist || d.zeit);
+		var pille = d.ausfall ? el('span', { class: 'zk__pille zk__pille--rot', text: 'fällt aus' })
+			: late ? el('span', { class: 'zk__pille zk__pille--rot', text: '+' + d.verspaetung + ' Min' })
+				: cd ? el('span', { class: 'zk__pille', text: cd }) : null;
+		if (pille) kopf.appendChild(pille);
+
+		// Abfahrt: verspaetet die erwartete Zeit gross und rot, die Planzeit durchgestrichen davor
+		var abZeit = el('div', { class: 'zk__zeit' }, late
+			? [el('s', { class: 'zk__plan', text: fmtClock(d.zeit) }), ' ', el('span', { class: 'zk__ist', text: fmtClock(d.ist) })]
+			: [el('span', { class: d.ausfall ? 'zk__weg' : '', text: fmtClock(d.zeit) })]);
+		var info = [];
+		if (late && cd) info.push(el('span', { text: cd }));
+		if (d.gleis) {
+			info.push(el('span', { class: 'zk__gleis' + (d.gleis_plan ? ' zk__gleis--neu' : '') }, d.gleis_plan
+				? ['Gl. ' + d.gleis + ' ', el('s', { text: d.gleis_plan })] : ['Gl. ' + d.gleis]));
+		}
+		if (d.quelle !== 'hvv' && d.wagen) info.push(el('span', { text: plural(d.wagen, 'Wagen', 'Wagen') }));
+		else if (d.bus) info.push(el('span', { text: 'SEV' }));
+		var infoZeile = el('div', { class: 'zk__info' });
+		info.forEach(function (x, i) { if (i) infoZeile.appendChild(document.createTextNode(' · ')); infoZeile.appendChild(x); });
+
+		// Raster: Zeiten und Linie in der ersten Zeile, Gleis/Wagen und "an Prisdorf" darunter,
+		// damit die Linie nur so schmal wird, wie die Zeiten es verlangen
+		var anZeit = el('div', { class: 'zk__zeit zk__an' }), anInfo = el('div', { class: 'zk__info zk__an' });
+		if (an) {
+			var anSpaet = an.verspaetung >= 3 && an.ist;
+			(anSpaet ? [el('s', { class: 'zk__plan', text: an.zeit }), ' ', el('span', { class: 'zk__ist', text: an.ist })] : [an.zeit])
+				.forEach(function (x) { anZeit.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+			anInfo.textContent = 'an ' + hamburgKurz(an.name);
+		} else if (d.teil && d.teil.art === 'endet' && d.teil.zeit && !d.ausfall) {
+			// Endet heute unterwegs: rechts steht die Ankunft dort, wo der Zug endet
+			anZeit.textContent = d.teil.zeit;
+			anInfo.textContent = 'an ' + d.teil.name;
+			an = true;
+		}
+		infoZeile.className += ' zk__info--ab';
+		var fahrt = el('div', { class: 'zk__fahrt' + (an ? '' : ' zk__fahrt--ohne-an') }, [
+			abZeit,
+			el('div', { class: 'zk__strecke', 'aria-hidden': 'true' }, [el('span', { class: 'zk__punkt' }), el('span', { class: 'zk__strich' }), el('span', { class: 'zk__punkt zk__punkt--ziel' })]),
+			anZeit,
+			infoZeile,
+			anInfo
+		]);
+		var teile = [kopf, fahrt];
+		if (hinweise.length) teile.push(el('div', { class: 'zk__hinweise' }, hinweise));
+		return el('li', { class: cls + ' dep--karte' }, teile);
+	}
+
 	function renderDepartures(result) {
 		var section = document.getElementById('abfahrten');
 		if (!section) return;
@@ -1106,24 +1175,9 @@
 				if (d.ersatz_fuer) cls += ' dep--ersatz';
 				if (!d.ausfall && !nextMarked) { cls += ' dep--next'; nextMarked = true; }
 
-				var time = late ? zeitSpaet(fmtClock(d.zeit), fmtClock(d.ist), d.verspaetung) : el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
-				if (d.ausfall) time.appendChild(el('small', { text: 'fällt aus' }));
-				else if (!late) {
-					var cd = fmtCountdown(d.ist || d.zeit);
-					if (cd) time.appendChild(el('small', { class: 'dep__countdown', text: cd }));
-				}
-				if (late) {
-					var cdLate = fmtCountdown(d.ist);
-					if (cdLate) time.appendChild(el('small', { class: 'dep__countdown', text: cdLate }));
-				}
-
-				var line = el('div', { class: 'dep__line' }, [linieTag(d.linie)]);
-				if (d.quelle === 'hvv') { /* RE: Linie genuegt, wer faehrt, ist Pendlern egal */ }
-				else if (d.wagen) line.appendChild(el('small', { text: plural(d.wagen, 'Wagen', 'Wagen') }));
-				else if (d.bus) line.appendChild(el('small', { text: 'SEV' }));
 				// Gemerkter Zug: in der Tafel wiederzufinden, ohne die Zeiten abzusuchen
 				var mein = !!d.zug && meine.some(function (z) { return z.richtung === key && nummernVon(z).indexOf(d.zug) >= 0; });
-				if (mein) { cls += ' dep--mein'; line.appendChild(el('small', { class: 'dep__mein', text: 'Mein Zug' })); }
+				if (mein) cls += ' dep--mein';
 
 				var dest = el('div', { class: 'dep__dest', title: d.ziel }, []);
 				// Schienenersatzverkehr: der Bus faellt als Chip auf, nicht nur im Hinweistext
@@ -1164,9 +1218,11 @@
 					else if (zielKurz) dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(zielKurz), text: 'nach ' + zielKurz }));
 					else dest.appendChild(el('span', { class: 'dep__ziel', text: d.ziel }));
 				}
-				// Ankunft in Hamburg bzw. zu Hause, direkt unter dem Ziel und vor allen Hinweisen
+				// Ankunft in Hamburg bzw. zu Hause: steht in der Karte rechts gross (zugKarte), nur
+				// "Halt ... entfaellt" bleibt ein Hinweis
 				var anZeile = ankunftZeile(d, key);
-				if (anZeile) dest.insertBefore(anZeile, dest.querySelector('small'));
+				var anDaten = anZeile ? ankunft(d, key) : null;
+				if (anDaten && anDaten.ausfall) { dest.appendChild(anZeile); anDaten = null; }
 				if (d.teil && d.teil.art === 'beginnt' && d.ausfall) {
 					// Startzeit unterwegs unbekannt: die Zeile bleibt ein Ausfall mit Hinweis
 					dest.appendChild(el('small', { class: 'dep__ersatz', text: 'Fährt erst ab ' + d.teil.name }));
@@ -1190,17 +1246,8 @@
 						+ (eLate ? ' (+' + e.verspaetung + ')' : '') + (e.gleis ? ', Gl.\u00a0' + e.gleis + (e.gleis_plan ? ' (statt ' + e.gleis_plan + ')' : '') : '') }));
 				}
 
-				// Gleiswechsel: das heutige Gleis faellt auf, das Plangleis steht klein darunter
-				var platform = el('div', { class: 'dep__platform' + (d.gleis_plan ? ' dep__platform--wechsel' : ''), text: d.gleis ? 'Gl. ' + d.gleis : '' });
-				if (d.gleis_plan) platform.appendChild(el('small', { text: 'statt ' + d.gleis_plan }));
 				if (d.quelle === 'hvv') cls += ' dep--db';
-				var row = el('li', { class: cls }, [
-					el('span', { class: 'dep__dot', 'aria-hidden': 'true' }),
-					time,
-					line,
-					dest,
-					platform
-				]);
+				var row = zugKarte(d, cls, late, dest, anDaten, mein);
 				var sr = (d.ausfall ? 'Fällt aus: ' : late ? 'Verspätet um ' + d.verspaetung + ' Minuten: ' : '') + (d.bus ? 'Bus statt Zug: ' : '');
 				if (d.ersatz_fuer) sr = 'Ersatz für ' + fmtClock(d.ersatz_fuer.zeit) + ' ab ' + d.ersatz_fuer.ab + ': ';
 				if (sr) row.setAttribute('aria-label', sr + fmtClock(d.zeit) + ' ' + d.linie + ' nach ' + d.ziel + (d.ab ? ' ab ' + d.ab : '') + (d.gleis_plan ? ', heute Gleis ' + d.gleis + ' statt ' + d.gleis_plan : ''));
