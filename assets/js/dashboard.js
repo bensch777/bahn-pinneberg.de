@@ -1060,8 +1060,10 @@
 		var route = el('div', { class: 'zk__route', title: d.ziel });
 		var hinweise = [];
 		var pd = null;
+		var alternative = null;
 		Array.prototype.slice.call(dest.childNodes).forEach(function (n) {
 			if (n.nodeType === 1 && n.classList.contains('dep__pd')) pd = n;
+			else if (n.nodeType === 1 && n.classList.contains('dep__alt')) alternative = n;
 			else if (n.nodeType === 1 && n.tagName === 'SMALL') hinweise.push(n);
 			else route.appendChild(n);
 		});
@@ -1070,9 +1072,12 @@
 		if (pd) kopf.appendChild(el('span', { class: 'zk__pd' }, Array.prototype.slice.call(pd.childNodes)));
 		if (mein) kopf.appendChild(el('span', { class: 'zk__mein', text: 'Mein Zug' }));
 		var cd = d.ausfall ? '' : fmtCountdown(d.ist || d.zeit);
-		var pille = d.ausfall ? el('span', { class: 'zk__pille zk__pille--rot', text: 'fällt aus' })
+		// Eine Logik fuer den Status: puenktlich der Countdown (blau, wenn es bald losgeht),
+		// verspaetet die Verspaetung, ausgefallen "Fällt aus"
+		var bald = cd && Math.round((Date.parse(d.ist || d.zeit) - Date.now()) / 60000) <= 10;
+		var pille = d.ausfall ? el('span', { class: 'zk__pille zk__pille--rot', text: 'Fällt aus' })
 			: late ? el('span', { class: 'zk__pille zk__pille--rot', text: '+' + d.verspaetung + ' Min' })
-				: cd ? el('span', { class: 'zk__pille', text: cd }) : null;
+				: cd ? el('span', { class: 'zk__pille' + (bald ? ' zk__pille--bald' : ''), text: cd }) : null;
 		if (pille) kopf.appendChild(pille);
 
 		// Abfahrt: verspaetet die erwartete Zeit gross und rot, die Planzeit durchgestrichen davor
@@ -1097,7 +1102,7 @@
 			var anSpaet = an.verspaetung >= 3 && an.ist;
 			(anSpaet ? [el('s', { class: 'zk__plan', text: an.zeit }), ' ', el('span', { class: 'zk__ist', text: an.ist })] : [an.zeit])
 				.forEach(function (x) { anZeit.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
-			anInfo.textContent = 'an ' + hamburgKurz(an.name);
+			anInfo.textContent = 'an ' + hamburgLang(an.name);
 		} else if (d.teil && d.teil.art === 'endet' && d.teil.zeit && !d.ausfall) {
 			// Endet heute unterwegs: rechts steht die Ankunft dort, wo der Zug endet
 			anZeit.textContent = d.teil.zeit;
@@ -1114,6 +1119,7 @@
 		]);
 		var teile = [kopf, fahrt];
 		if (hinweise.length) teile.push(el('div', { class: 'zk__hinweise' }, hinweise));
+		if (alternative) teile.push(alternative);
 		return el('li', { class: cls + ' dep--karte' }, teile);
 	}
 
@@ -1211,9 +1217,9 @@
 				} else if (d.ab) {
 					// Rueckrichtung: der Startbahnhof ist die wichtige Information, Altona faellt auf;
 					// startet der Zug heute an einem anderen Hamburger Bahnhof als gewaehlt, warnt der Chip
-					dest.appendChild(el('span', { class: 'dep__ab' + (d.um ? ' dep__ab--teil' : bahnhofClass(d.ab)), text: d.um || 'ab ' + d.ab }));
-					dest.appendChild(document.createTextNode(' '));
-					dest.appendChild(el('span', { class: 'dep__ziel', text: d.ziel }));
+					// Das Zugziel (Itzehoe, Wrist) steht nur noch im Laufweg: wer nach Hause faehrt, braucht
+					// den Startbahnhof und die Ankunft, und der Kopf bleibt mit vollem Bahnhofsnamen einzeilig
+					dest.appendChild(el('span', { class: 'dep__ab' + (d.um ? ' dep__ab--teil' : bahnhofClass(d.ab)), text: d.um || 'ab ' + hamburgLang(d.ab) }));
 				} else if (d.teil && d.teil.art === 'endet' && !d.ausfall) {
 					// Hinrichtung, Zug endet vorzeitig (Stellwerk kaputt) oder planmaessig (nachts
 					// nur bis Pinneberg): nur bis dorthin, planmaessig ohne Warnfarbe
@@ -1225,7 +1231,7 @@
 					// Hinrichtung: das Hamburger Ziel als Chip, gleiche Farben wie die Startbahnhoefe
 					var zielKurz = /altona/i.test(d.ziel) ? 'Altona' : /dammtor/i.test(d.ziel) ? 'Dammtor' : /hbf|hauptbahnhof/i.test(d.ziel) ? 'Hbf' : '';
 					if (d.um) dest.appendChild(el('span', { class: 'dep__ab dep__ab--teil', text: d.um }));
-					else if (zielKurz) dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(zielKurz), text: 'nach ' + zielKurz }));
+					else if (zielKurz) dest.appendChild(el('span', { class: 'dep__ab' + bahnhofClass(zielKurz), text: 'nach ' + hamburgLang(zielKurz) }));
 					else dest.appendChild(el('span', { class: 'dep__ziel', text: d.ziel }));
 				}
 				// Ankunft in Hamburg bzw. zu Hause: steht in der Karte rechts gross (zugKarte), nur
@@ -1252,8 +1258,13 @@
 				if (d.ersatz) {
 					var e = d.ersatz;
 					var eLate = e.verspaetung >= 3;
-					dest.appendChild(el('small', { class: 'dep__ersatz', text: 'Fährt stattdessen ab ' + e.ab + ' um ' + fmtClock(e.zeit)
-						+ (eLate ? ' (+' + e.verspaetung + ')' : '') + (e.gleis ? ', Gl.\u00a0' + e.gleis + (e.gleis_plan ? ' (statt ' + e.gleis_plan + ')' : '') : '') }));
+					// Was man stattdessen tun kann, als eigene Box unter dem Ausfall
+					var altTeile = [el('b', { text: hamburgLang(e.ab) }), el('b', { text: fmtClock(e.zeit) + ' Uhr' })];
+					if (eLate) altTeile.push(el('span', { class: 'zk__ist', text: '+' + e.verspaetung + ' Min' }));
+					if (e.gleis) altTeile.push(el('span', {}, ['Gleis ' + e.gleis].concat(e.gleis_plan ? [' ', el('s', { text: e.gleis_plan })] : [])));
+					var altZeile = el('span', { class: 'zk__alt-zeile' });
+					altTeile.forEach(function (x, i) { if (i) altZeile.appendChild(document.createTextNode(' · ')); altZeile.appendChild(x); });
+					dest.appendChild(el('div', { class: 'dep__alt zk__alt' }, [el('span', { class: 'zk__alt-titel', text: 'Alternative Abfahrt' }), altZeile]));
 				}
 
 				if (d.quelle === 'hvv') cls += ' dep--db';
@@ -1265,10 +1276,26 @@
 				laufAnhaengen(list, row, d, key);
 			});
 		});
+		standZeile(section, result);
 		alertState.ausfaelle = ausfaelle;
 		alertState.verspaetet = verspaetet;
 		updateBadge();
 		notifyNew(collectEvents(result), 'zug');
+	}
+
+	/** Unter der Liste: wie aktuell die Abfahrten sind, mit Knopf zum Nachladen. */
+	function standZeile(section, result) {
+		var p = section.querySelector('.abf-stand');
+		if (!p) {
+			p = el('p', { class: 'abf-stand' });
+			section.appendChild(p);
+		}
+		clear(p);
+		if (!result || !result.fetched_at) return;
+		p.appendChild(document.createTextNode('Stand ' + fmtClock(result.fetched_at) + ' Uhr'));
+		var btn = el('button', { type: 'button', class: 'abf-stand__knopf', text: 'Aktualisieren' });
+		btn.addEventListener('click', nachladen);
+		p.appendChild(btn);
 	}
 
 	var departuresState = { last: null, abruf: 0 };
@@ -1313,7 +1340,9 @@
 				el('span', { class: 'lauf__gleis', text: h.gleis ? 'Gl. ' + h.gleis : '' })
 			]));
 		});
-		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, pdBlock(d), pkBlock(d, key)]);
+		// Lange Hinweise stehen in der Karte nur angerissen, hier ganz
+		var hinweis = d.hinweis && d.hinweis.length > 40 ? el('p', { class: 'lauf__hinweis', text: d.hinweis }) : null;
+		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [hinweis, ol, pdBlock(d), pkBlock(d, key)]);
 	}
 
 	/**
@@ -2390,6 +2419,12 @@
 	function bahnhofName(id) {
 		var opt = document.querySelector('#heimat option[value="' + id + '"]');
 		return opt ? opt.textContent : id;
+	}
+
+	/** Voller Name fuer die Hamburger Bahnhoefe ("Hamburg-Altona"), andere bleiben, wie sie sind. */
+	function hamburgLang(name) {
+		var k = hamburgKurz(name);
+		return k === 'Altona' ? 'Hamburg-Altona' : k === 'Dammtor' ? 'Hamburg Dammtor' : k === 'Hbf' ? 'Hamburg Hbf' : k;
 	}
 
 	function hamburgKurz(name) {
