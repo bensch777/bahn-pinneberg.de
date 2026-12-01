@@ -1219,7 +1219,9 @@
 					// startet der Zug heute an einem anderen Hamburger Bahnhof als gewaehlt, warnt der Chip
 					// Das Zugziel (Itzehoe, Wrist) steht nur noch im Laufweg: wer nach Hause faehrt, braucht
 					// den Startbahnhof und die Ankunft, und der Kopf bleibt mit vollem Bahnhofsnamen einzeilig
-					dest.appendChild(el('span', { class: 'dep__ab' + (d.um ? ' dep__ab--teil' : bahnhofClass(d.ab)), text: d.um || 'ab ' + hamburgLang(d.ab) }));
+					dest.appendChild(el('span', { class: 'dep__ab' + (d.um ? ' dep__ab--teil' : bahnhofClass(d.ab)), text: d.um || hamburgLang(d.ab) }));
+					// Pfeil und Zugziel bleiben zusammen und rutschen bei Platzmangel gemeinsam in die zweite Zeile
+					dest.appendChild(el('span', { class: 'dep__richtung' }, [el('span', { class: 'dep__pfeil', 'aria-hidden': 'true', text: '→ ' }), el('span', { class: 'dep__ziel', text: d.ziel })]));
 				} else if (d.teil && d.teil.art === 'endet' && !d.ausfall) {
 					// Hinrichtung, Zug endet vorzeitig (Stellwerk kaputt) oder planmaessig (nachts
 					// nur bis Pinneberg): nur bis dorthin, planmaessig ohne Warnfarbe

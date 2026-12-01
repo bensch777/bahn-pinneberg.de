@@ -1117,6 +1117,9 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zk__route .dep__ab { font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
 /* Kopf bleibt einzeilig: der lange Bahnhofsname ist wichtiger als das Zugziel, das notfalls kuerzer wird */
 .zk__route { flex-wrap: nowrap; }
+.zk__route:has(.dep__richtung) { flex-wrap: wrap; }
+.zk__route .dep__richtung { white-space: nowrap; }
+.zk__route .dep__pfeil { color: var(--muted); font-weight: 500; }
 .zk__route .dep__ziel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zk__route .dep__ab { margin: 0; }
 .zk__route .dep__ziel { font-weight: 600; }
