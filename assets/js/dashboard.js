@@ -1295,7 +1295,7 @@
 		clear(p);
 		if (!result || !result.fetched_at) return;
 		p.appendChild(document.createTextNode('Stand ' + fmtClock(result.fetched_at) + ' Uhr'));
-		var btn = el('button', { type: 'button', class: 'abf-stand__knopf', text: 'Aktualisieren' });
+		var btn = el('button', { type: 'button', class: 'abf-stand__knopf' + (laedtGerade() ? ' is-busy' : '') }, [refreshIcon(), 'Aktualisieren']);
 		btn.addEventListener('click', nachladen);
 		p.appendChild(btn);
 	}
@@ -3069,13 +3069,24 @@
 		if (!btn || !window.fetch || !window.Promise || document.hidden) return;
 		if (btn.classList.contains('is-busy')) return;
 		btn.classList.add('is-busy');
+		standKnopfBusy(true);
 		var started = letztesNachladen = Date.now();
 		renderFreshness();
 		Promise.all([refresh(), refreshDepartures(), refreshS3()]).then(done, done);
 		function done() {
 			// mindestens eine halbe Umdrehung, sonst flackert es nur
-			setTimeout(function () { btn.classList.remove('is-busy'); renderFreshness(); }, Math.max(0, 600 - (Date.now() - started)));
+			setTimeout(function () { btn.classList.remove('is-busy'); standKnopfBusy(false); renderFreshness(); }, Math.max(0, 600 - (Date.now() - started)));
 		}
+	}
+
+	function laedtGerade() {
+		var btn = document.getElementById('freshness');
+		return !!btn && btn.classList.contains('is-busy');
+	}
+
+	/** Der Knopf unter der Abfahrtsliste dreht beim Nachladen mit. */
+	function standKnopfBusy(an) {
+		Array.prototype.forEach.call(document.querySelectorAll('.abf-stand__knopf'), function (b) { b.classList.toggle('is-busy', an); });
 	}
 
 	function initRefreshButton() {
