@@ -543,7 +543,7 @@ function test_luecken_heimat_tafel_fehlt()
     $alt['quellen_stand']['APD'] = $alt['fetched_at'];
     $neu = abf_luecken_fuellen(t_build(t_standard(['APD' => null])), $alt, $now);
     t_eq(t_zuege($alt, 'hin'), t_zuege($neu, 'hin'), 'Hinrichtung aus dem alten Stand');
-    t_eq(true, $neu['richtungen']['hin'][0]['alt'], 'als alt markiert');
+    t_eq($alt['fetched_at'], $neu['richtungen']['hin'][0]['alt'], 'mit dem Stand markiert, aus dem die Zeile stammt');
     t_eq(['APD' => $alt['fetched_at']], $neu['luecken'], 'Luecke mit letztem Stand');
     t_eq($alt['fetched_at'], $neu['quellen_stand']['APD'], 'Stand der Heimat-Tafel bleibt der alte');
     t_eq(false, abf_leer_unplausibel($neu, $alt, $now), 'gefuellt ist plausibel, wird gespeichert');

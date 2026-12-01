@@ -1092,6 +1092,8 @@
 		}
 		if (d.quelle !== 'hvv' && d.wagen) info.push(el('span', { text: plural(d.wagen, 'Wagen', 'Wagen') }));
 		else if (d.bus) info.push(el('span', { text: 'SEV' }));
+		// Aus einem aelteren Stand ergaenzt (Tafel antwortete nicht, api/abfahrten alt): nur leise an der Karte
+		if (d.alt) info.push(el('span', { class: 'zk__alt', title: 'Stationsmonitor antwortet gerade nicht, letzter bekannter Stand', text: 'Stand ' + fmtClock(d.alt) }));
 		var infoZeile = el('div', { class: 'zk__info' });
 		info.forEach(function (x, i) { if (i) infoZeile.appendChild(document.createTextNode(' · ')); infoZeile.appendChild(x); });
 
@@ -1123,16 +1125,6 @@
 		return el('li', { class: cls + ' dep--karte' }, teile);
 	}
 
-	/** Hinweis, wenn einzelne Tafeln nicht geantwortet haben (api/abfahrten: luecken je Tafel mit letztem Stand oder null). */
-	function lueckenText(luecken) {
-		if (!luecken) return '';
-		var ids = Object.keys(luecken);
-		if (!ids.length) return '';
-		var aeltester = null;
-		ids.forEach(function (id) { var t = luecken[id]; if (t && (!aeltester || Date.parse(t) < Date.parse(aeltester))) aeltester = t; });
-		return 'Stationsmonitor antwortet gerade nur teilweise' + (aeltester ? ', manche Züge mit Stand ' + fmtClock(aeltester) + ' Uhr' : '');
-	}
-
 	function renderDepartures(result) {
 		var section = document.getElementById('abfahrten');
 		if (!section) return;
@@ -1145,7 +1137,7 @@
 			if (!result) sub.textContent = '';
 			else if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
 			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
-			else sub.textContent = lueckenText(result.luecken);
+			else sub.textContent = '';
 		}
 		renderFreshness();
 		renderBetrieb(result);
@@ -2176,7 +2168,7 @@
 		if (sub) {
 			if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
 			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
-			else sub.textContent = lueckenText(result.luecken);
+			else sub.textContent = '';
 		}
 		if (!result.richtungen) {
 			[hin, rueck].forEach(function (list) {

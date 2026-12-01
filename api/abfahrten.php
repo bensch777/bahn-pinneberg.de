@@ -1337,7 +1337,7 @@ function abf_leer_unplausibel(array $neu, $alt, $now = null)
  * noch kommenden Zuege der Hinrichtung aus dem alten Stand; fehlt eine Hamburger
  * Tafel (oder Dammtor, Pinneberg, Elmshorn), die Rueckzeilen ab diesem Bahnhof.
  * Das gilt, solange die Tafel vor hoechstens ABF_LUECKE_MAX Sekunden zuletzt
- * geantwortet hat (quellen_stand). Uebernommene Zeilen tragen alt=true, die
+ * geantwortet hat (quellen_stand). Uebernommene Zeilen tragen unter alt den Stand, die
  * Antwort nennt unter luecken je fehlender Haupttafel (Heimat, Hbf, Altona) den
  * letzten Stand oder null. So bleibt die Seite brauchbar, wenn der
  * Stationsmonitor langsam ist und nur ein Teil der Tafeln rechtzeitig kommt.
@@ -1397,7 +1397,7 @@ function abf_luecken_fuellen(array $neu, $alt, $now = null)
             if ($t === false || $t < $now - $grace) {
                 continue;
             }
-            $row['alt'] = true;
+            $row['alt'] = $luecken[$quelle]; // Stand, aus dem die Zeile stammt
             $rows[] = $row;
             $dazu = true;
         }
