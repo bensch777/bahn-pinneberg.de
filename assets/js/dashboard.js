@@ -1117,6 +1117,16 @@
 		return el('li', { class: cls + ' dep--karte' }, teile);
 	}
 
+	/** Hinweis, wenn einzelne Tafeln nicht geantwortet haben (api/abfahrten: luecken je Tafel mit letztem Stand oder null). */
+	function lueckenText(luecken) {
+		if (!luecken) return '';
+		var ids = Object.keys(luecken);
+		if (!ids.length) return '';
+		var aeltester = null;
+		ids.forEach(function (id) { var t = luecken[id]; if (t && (!aeltester || Date.parse(t) < Date.parse(aeltester))) aeltester = t; });
+		return 'Stationsmonitor antwortet gerade nur teilweise' + (aeltester ? ', manche Züge mit Stand ' + fmtClock(aeltester) + ' Uhr' : '');
+	}
+
 	function renderDepartures(result) {
 		var section = document.getElementById('abfahrten');
 		if (!section) return;
@@ -1129,7 +1139,7 @@
 			if (!result) sub.textContent = '';
 			else if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
 			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
-			else sub.textContent = '';
+			else sub.textContent = lueckenText(result.luecken);
 		}
 		renderFreshness();
 		renderBetrieb(result);
@@ -2135,7 +2145,7 @@
 		if (sub) {
 			if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
 			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
-			else sub.textContent = '';
+			else sub.textContent = lueckenText(result.luecken);
 		}
 		if (!result.richtungen) {
 			[hin, rueck].forEach(function (list) {

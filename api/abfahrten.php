@@ -35,7 +35,10 @@
  *
  * Die Antwort wird je Bahnhof eine Minute lang gecacht, damit viele Browser
  * nicht viele Anfragen an die Nordbahn ausloesen. Ist der Monitor nicht
- * erreichbar, kommt der letzte bekannte Stand mit ok=false.
+ * erreichbar, kommt der letzte bekannte Stand mit ok=false. Antworten nur
+ * einzelne Tafeln nicht (langsamer Monitor), fuellt abf_luecken_fuellen die
+ * betroffenen Zeilen aus dem alten Stand (alt=true, Hinweis unter luecken).
+ * Wartet kein Besucher, gilt ein laengerer Timeout (abf_timeout).
  */
 
 require_once __DIR__ . '/../inc/store.php';
@@ -50,12 +53,15 @@ const ABF_STADT_IDS  = ['AH', 'AA', 'ADF'];          // Ziele, die "in die Stadt
 const ABF_TTL        = 60;                           // Sekunden, die eine Antwort gueltig bleibt
 const ABF_STALE_TTL  = 180;                          // Sekunden, die ein alter Stand sofort ausgeliefert und dann im Hintergrund erneuert wird
 const ABF_PER_DIR    = 8;                            // Abfahrten je Richtung in der Antwort
-const ABF_TIMEOUT    = 6;                            // Sekunden je Anfrage
+const ABF_TIMEOUT    = 6;                            // Sekunden je Anfrage, solange ein Besucher wartet
+const ABF_TIMEOUT_HINTERGRUND = 15;                  // Sekunden je Anfrage, wenn niemand wartet (Erneuerung nach der Antwort, Sammellauf)
 const ABF_ZUG_CACHE  = NORDBAHN_CACHE_DIR . '/zuege.json'; // Ursachen je Zugnummer
 const ABF_ZUG_TTL    = 300;                                 // Sekunden, die eine Ursache gilt
 const ABF_ZUG_MAX    = 16;                                  // Zugabfragen je Aufbereitung
-const ABF_TAFEL_MEMO = 45;                                  // Sekunden, die eine Tafel im Sammellauf fuer weitere Bahnhoefe gilt
+const ABF_TAFEL_MEMO = 90;                                  // Sekunden, die eine Tafel im Sammellauf fuer weitere Bahnhoefe gilt
 const ABF_LEER_GNADE = 600;                                 // Sekunden, die eine ploetzlich leere Richtung als Fehler gilt (abf_leer_unplausibel)
+const ABF_LUECKE_MAX = 1800;                                // Sekunden, die Zeilen einer nicht erreichbaren Tafel aus dem alten Stand weiter stehen (abf_luecken_fuellen)
+const ABF_AB_QUELLE  = ['Hbf' => 'AH', 'Altona' => 'AA', 'Dammtor' => 'ADF', 'Pinneberg' => 'AP', 'Elmshorn' => 'AEL']; // Startbahnhof einer Rueckzeile => Tafel
 
 /**
  * Erreicht ein Zug mit diesem Ziel den Heimatbahnhof? Bis Elmshorn ja, sofern
@@ -121,6 +127,21 @@ function abf_startbahnhoefe($heimat)
     return $out;
 }
 
+/**
+ * Sekunden je Anfrage an den Stationsmonitor. Wartet kein Besucher (Erneuerung nach
+ * der Antwort, Sammellauf), darf es laenger dauern: Antwortet der Monitor langsam,
+ * kommt so trotzdem ein frischer Stand an, statt dass jeder Abruf abbricht.
+ */
+function abf_timeout($hintergrund = null)
+{
+    static $lang = false;
+    if ($hintergrund !== null) {
+        $lang = (bool) $hintergrund;
+    }
+
+    return $lang ? ABF_TIMEOUT_HINTERGRUND : ABF_TIMEOUT;
+}
+
 /** curl-Optionen fuer den Stationsmonitor (einzeln und parallel). */
 function abf_curl_opts()
 {
@@ -128,8 +149,8 @@ function abf_curl_opts()
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_MAXREDIRS      => 3,
-        CURLOPT_CONNECTTIMEOUT => ABF_TIMEOUT,
-        CURLOPT_TIMEOUT        => ABF_TIMEOUT,
+        CURLOPT_CONNECTTIMEOUT => min(5, abf_timeout()),
+        CURLOPT_TIMEOUT        => abf_timeout(),
         CURLOPT_USERAGENT      => nordbahn_site_host() . ' Monitor',
         CURLOPT_HTTPHEADER     => ['Accept: application/xml, text/xml'],
     ];
@@ -149,7 +170,7 @@ function abf_fetch($url)
     }
 
     $body = @file_get_contents($url, false, stream_context_create([
-        'http' => ['timeout' => ABF_TIMEOUT, 'user_agent' => nordbahn_site_host() . ' Monitor', 'header' => "Accept: application/xml\r\n"],
+        'http' => ['timeout' => abf_timeout(), 'user_agent' => nordbahn_site_host() . ' Monitor', 'header' => "Accept: application/xml\r\n"],
     ]));
 
     return $body === false ? null : $body;
@@ -1249,14 +1270,15 @@ function abf_cached($heimat, $nach = null)
     }
     $lock = @fopen($lockFile, 'c');
     if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
-        $result = $nach === null ? abf_build('abf_fetch', $heimat) : abf_strecke_build('abf_fetch', $heimat, $nach);
+        $roh = $nach === null ? abf_build('abf_fetch', $heimat) : abf_strecke_build('abf_fetch', $heimat, $nach);
+        $result = $roh !== null && $nach === null ? abf_luecken_fuellen($roh, $cached) : $roh;
         if ($result !== null && abf_leer_unplausibel($result, $cached)) {
             $result = null; // wie ein Fehler: alter Stand mit ok=false, naechster Abruf versucht es neu
         }
         if ($result !== null) {
             nordbahn_write_json($cacheFile, $result);
             if ($nach === null) {
-                zl_log($result, $heimat);
+                zl_log($roh, $heimat); // nur, was wirklich auf den Tafeln stand
             }
             $cached = $result;
         } elseif (is_array($cached)) {
@@ -1307,6 +1329,87 @@ function abf_leer_unplausibel(array $neu, $alt, $now = null)
     }
 
     return false;
+}
+
+/**
+ * Tafeln, die beim Aufbau nicht geantwortet haben (Zeitueberschreitung, Fehler),
+ * duerfen eine Richtung nicht leer machen. Fehlt die Heimat-Tafel, kommen die
+ * noch kommenden Zuege der Hinrichtung aus dem alten Stand; fehlt eine Hamburger
+ * Tafel (oder Dammtor, Pinneberg, Elmshorn), die Rueckzeilen ab diesem Bahnhof.
+ * Das gilt, solange die Tafel vor hoechstens ABF_LUECKE_MAX Sekunden zuletzt
+ * geantwortet hat (quellen_stand). Uebernommene Zeilen tragen alt=true, die
+ * Antwort nennt unter luecken je fehlender Haupttafel (Heimat, Hbf, Altona) den
+ * letzten Stand oder null. So bleibt die Seite brauchbar, wenn der
+ * Stationsmonitor langsam ist und nur ein Teil der Tafeln rechtzeitig kommt.
+ */
+function abf_luecken_fuellen(array $neu, $alt, $now = null)
+{
+    $now = $now ?? time();
+    $heimat = $neu['heimat']['id'] ?? null;
+    $alt = is_array($alt) ? $alt : [];
+    $altStand = is_array($alt['quellen_stand'] ?? null) ? $alt['quellen_stand'] : [];
+    $stand = [];
+    $luecken = [];
+    foreach ($neu['quellen'] ?? [] as $id => $ok) {
+        if ($ok) {
+            $stand[$id] = $neu['fetched_at'];
+            continue;
+        }
+        $s = $altStand[$id] ?? (!empty($alt['quellen'][$id]) ? ($alt['fetched_at'] ?? null) : null);
+        $frisch = $s !== null && ($t = strtotime((string) $s)) !== false && $now - $t <= ABF_LUECKE_MAX;
+        if ($s !== null) {
+            $stand[$id] = $s;
+        }
+        if ($frisch) {
+            $luecken[$id] = $s;
+        }
+    }
+    $neu['quellen_stand'] = $stand;
+    $fehlt = [];
+    foreach (array_merge([$heimat], array_keys(ABF_STADT)) as $id) {
+        if (isset($neu['quellen'][$id]) && !$neu['quellen'][$id]) {
+            $fehlt[$id] = $luecken[$id] ?? null;
+        }
+    }
+    if ($fehlt) {
+        $neu['luecken'] = $fehlt;
+    }
+    if (!$luecken || empty($alt['richtungen'])) {
+        return $neu;
+    }
+
+    foreach (['hin', 'rueck'] as $dir) {
+        $rows = $neu['richtungen'][$dir] ?? [];
+        $da = [];
+        foreach ($rows as $row) {
+            if (($row['zug'] ?? '') !== '') {
+                $da[$row['zug']] = true;
+            }
+        }
+        $dazu = false;
+        foreach ($alt['richtungen'][$dir] ?? [] as $row) {
+            $quelle = $dir === 'hin' ? $heimat : (ABF_AB_QUELLE[$row['ab'] ?? ''] ?? null);
+            if ($quelle === null || !isset($luecken[$quelle]) || (($row['zug'] ?? '') !== '' && isset($da[$row['zug']]))) {
+                continue;
+            }
+            $t = strtotime((string) (($row['ist'] ?? null) ?: ($row['zeit'] ?? '')));
+            $grace = !empty($row['ausfall']) ? ABF_AUSFALL_GRACE * 60 : 60;
+            if ($t === false || $t < $now - $grace) {
+                continue;
+            }
+            $row['alt'] = true;
+            $rows[] = $row;
+            $dazu = true;
+        }
+        if ($dazu) {
+            usort($rows, function ($a, $b) {
+                return strtotime((string) (($a['ist'] ?? null) ?: $a['zeit'])) <=> strtotime((string) (($b['ist'] ?? null) ?: $b['zeit']));
+            });
+            $neu['richtungen'][$dir] = array_slice($rows, 0, ABF_PER_DIR);
+        }
+    }
+
+    return $neu;
 }
 
 /** Cache-Datei fuer einen Heimatbahnhof oder eine Strecke zwischen zwei Bahnhoefen. */
@@ -1395,6 +1498,7 @@ if (abf_sofort_liefern($cached)) {
     // Alten Stand sofort liefern, dann im Hintergrund erneuern (abf_cached sperrt, damit
     // nur ein Prozess den Stationsmonitor fragt)
     abf_antworten(json_encode($cached, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    abf_timeout(true); // niemand wartet mehr: ein langsamer Monitor darf laenger brauchen
     abf_cached($heimat, $nach);
     exit;
 }
