@@ -1092,8 +1092,6 @@
 		}
 		if (d.quelle !== 'hvv' && d.wagen) info.push(el('span', { text: plural(d.wagen, 'Wagen', 'Wagen') }));
 		else if (d.bus) info.push(el('span', { text: 'SEV' }));
-		// Aus einem aelteren Stand ergaenzt (Tafel antwortete nicht, api/abfahrten alt): nur leise an der Karte
-		if (d.alt) info.push(el('span', { class: 'zk__alt', title: 'Stationsmonitor antwortet gerade nicht, letzter bekannter Stand', text: 'Stand ' + fmtClock(d.alt) }));
 		var infoZeile = el('div', { class: 'zk__info' });
 		info.forEach(function (x, i) { if (i) infoZeile.appendChild(document.createTextNode(' · ')); infoZeile.appendChild(x); });
 
