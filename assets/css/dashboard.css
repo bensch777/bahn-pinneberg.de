@@ -1082,6 +1082,32 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 	.dep__dest small:not([class]) { -webkit-hyphens: auto; hyphens: auto; }
 }
 
+/* Handy: "Naechste Zuege" ohne Tafelkasten, jede Fahrt ist eine eigene Karte. Der Titel
+   ("Prisdorf → Hamburg") doppelt die Routenleiste und ist nur noch fuer Screenreader da.
+   Der naechste Zug bekommt einen blauen Rahmen statt des Strichs links, der aufgeklappte
+   Laufweg haengt unten an seiner Karte. Desktop und S-Bahn bleiben unveraendert. */
+@media (max-width: 760px) {
+	.js #abfahrten .board__head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.js #abfahrten .board { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+	.js #abfahrten .board__list { display: flex; flex-direction: column; gap: 8px; }
+	.js #abfahrten .dep, .js #abfahrten .board__empty, .js #abfahrten .dep-lauf {
+		background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+	}
+	.js #abfahrten .dep { padding: 12px 14px; border-radius: 14px; box-shadow: var(--shadow); }
+	.js #abfahrten .board__empty { padding: 14px; border-radius: 14px; box-shadow: var(--shadow); }
+	.js #abfahrten .dep--lauf { padding-right: 32px; }
+	.js #abfahrten .dep--lauf::after { right: 16px; top: 21px; }
+	.js #abfahrten .dep--offen::after { top: 24px; }
+	.js #abfahrten .dep__auf { inset: 0; border-radius: 14px; }
+	.js #abfahrten .dep--next::before, .js #abfahrten .dep--next.dep--offen + .dep-lauf::before { display: none; }
+	.js #abfahrten .dep--next, .js #abfahrten .dep--next.dep--offen + .dep-lauf { border-color: color-mix(in srgb, var(--series) 70%, transparent); border-width: 1.5px; }
+	.js #abfahrten .dep--offen { border-bottom: 0; border-radius: 14px 14px 0 0; }
+	.js #abfahrten .dep--offen .dep__auf { border-radius: 14px 14px 0 0; }
+	.js #abfahrten .dep-lauf { margin-top: -8px; padding: 2px 14px 14px; border-top: 0; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); }
+	.js #abfahrten .dep--mein { background: color-mix(in srgb, var(--series) 8%, var(--surface)); box-shadow: var(--shadow); }
+	.js #abfahrten .dep--mein.dep--offen + .dep-lauf { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
+}
+
 /* Statistik: Filterleiste, Legende und Verlauf je Tag */
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
 .legende li { display: inline-flex; align-items: center; gap: 6px; }
