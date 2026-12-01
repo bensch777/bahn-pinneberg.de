@@ -75,7 +75,7 @@ foreach (array_keys(NORDBAHN_BAHNHOEFE) as $bhf) {
     if (is_array($c) && isset($c['fetched_at']) && time() - strtotime($c['fetched_at']) < ABF_TTL) {
         continue; // abf_cached fragt hier gar nicht
     }
-    $vorladen = array_merge($vorladen, [$bhf], array_keys(ABF_STADT), [ABF_DAMMTOR], array_keys(abf_startbahnhoefe($bhf)));
+    $vorladen = array_merge($vorladen, [$bhf], array_keys(ABF_STADT), [ABF_DAMMTOR]);
 }
 if ($vorladen) {
     abf_tafeln_holen(array_map('abf_url', array_unique($vorladen)));
