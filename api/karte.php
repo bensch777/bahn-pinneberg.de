@@ -34,6 +34,7 @@ require_once __DIR__ . '/abfahrten.php';
 
 const KA_TTL        = 60;    // Sekunden, die ein Stand frisch ist
 const KA_STALE_TTL  = 180;   // bis dahin wird ein alter Stand sofort geliefert
+const KA_WARTEN     = 13;    // Sekunden, die ein Abruf auf einen laufenden Neubau wartet
 const KA_VORLAUF    = 20;    // Minuten vor der Abfahrt, ab denen ein Zug auf der Karte steht
 const KA_NACHLAUF   = 3;     // Minuten nach der Ankunft am Ziel, die er noch stehen bleibt
 const KA_ZUG_MAX    = 30;    // Laufweg-Abfragen je Aufbereitung
@@ -631,11 +632,42 @@ function ka_cached($fetch = 'abf_fetch', ?DateTime $now = null)
             $cached = ka_leer();
         }
         flock($lock, LOCK_UN);
+    } elseif ($lock !== false && is_array($cached) && $jetzt - strtotime($cached['fetched_at'] ?? '') >= KA_STALE_TTL) {
+        // Ein anderer Abruf baut gerade neu, und der Stand im Cache ist alt (typisch morgens,
+        // wenn die Karte die Nacht ueber niemand geoeffnet hat): auf diesen Bau warten, statt
+        // den Stand vom Vorabend als aktuell auszugeben.
+        $cached = ka_auf_bau_warten($lock, $cached, $jetzt);
     } elseif (!is_array($cached)) {
         $cached = ka_leer();
     }
     if ($lock !== false) {
         fclose($lock);
+    }
+
+    return $cached;
+}
+
+/**
+ * Wartet hoechstens $warten Sekunden, bis der laufende Bau die Sperre freigibt, und liest
+ * dann den Cache neu. Ist der Stand danach immer noch alt, geht er mit ok=false hinaus,
+ * damit die Seite ihn nicht als aktuell zeigt.
+ */
+function ka_auf_bau_warten($lock, array $cached, $jetzt, $warten = KA_WARTEN)
+{
+    $bis = microtime(true) + $warten;
+    while (microtime(true) < $bis) {
+        usleep(250000);
+        if (flock($lock, LOCK_SH | LOCK_NB)) {
+            flock($lock, LOCK_UN);
+            $neu = nordbahn_read_json(KA_CACHE);
+            if (is_array($neu)) {
+                $cached = $neu;
+            }
+            break;
+        }
+    }
+    if (!isset($cached['fetched_at']) || $jetzt - strtotime($cached['fetched_at']) >= KA_STALE_TTL) {
+        $cached['ok'] = false;
     }
 
     return $cached;

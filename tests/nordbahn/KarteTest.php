@@ -305,6 +305,32 @@ function test_karte_cache_wird_benutzt()
     t_eq(false, nordbahn_sofort_liefern($r, KA_TTL, KA_STALE_TTL, t_now('2026-10-15 10:04:00')->getTimestamp()), 'vier Minuten alt: neu bauen');
 }
 
+function test_karte_alter_stand_wartet_auf_laufenden_bau()
+{
+    // Morgens: Cache vom Vorabend, ein anderer Abruf baut gerade neu (haelt die Sperre)
+    $alt = ['ok' => true, 'fetched_at' => '2026-10-15T21:48:00+02:00', 'anzahl' => 0, 'zuege' => []];
+    nordbahn_write_json(KA_CACHE, $alt);
+    $fremd = fopen(KA_LOCK, 'c');
+    flock($fremd, LOCK_EX);
+    $jetzt = t_now('2026-10-16 08:18:00')->getTimestamp();
+
+    $mein = fopen(KA_LOCK, 'c');
+    $r = ka_auf_bau_warten($mein, $alt, $jetzt, 0.6);
+    t_eq(false, $r['ok'], 'Bau wird nicht fertig: Stand vom Vorabend geht als nicht ok hinaus');
+    t_eq($alt['fetched_at'], $r['fetched_at'], 'Zeitstempel bleibt der alte');
+
+    // Der andere Bau ist fertig: frischer Stand aus dem Cache
+    $frisch = ['ok' => true, 'fetched_at' => '2026-10-16T08:18:05+02:00', 'anzahl' => 0, 'zuege' => []];
+    nordbahn_write_json(KA_CACHE, $frisch);
+    flock($fremd, LOCK_UN);
+    $r = ka_auf_bau_warten($mein, $alt, $jetzt, 0.6);
+    t_eq(true, $r['ok'], 'nach dem Bau: frischer Stand ist ok');
+    t_eq($frisch['fetched_at'], $r['fetched_at'], 'nach dem Bau: neuer Zeitstempel');
+    fclose($mein);
+    fclose($fremd);
+    @unlink(KA_CACHE);
+}
+
 // --- Streckennetz -----------------------------------------------------------
 
 function test_karte_streckennetz_pfade()

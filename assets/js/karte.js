@@ -20,7 +20,8 @@
 	var TICK_MS = 1000;           // Positionen nachrechnen
 	var LISTE_MS = 15 * 1000;     // Liste neu schreiben
 	var STALE_MS = 3 * 60 * 1000; // ab dann gilt der Stand als alt
-	var TIMEOUT_MS = 15 * 1000;   // laenger wartet ein Abruf nicht auf api/karte
+	var TIMEOUT_MS = 20 * 1000;   // laenger wartet ein Abruf nicht auf api/karte (morgens baut der Server kalt neu)
+	var WIEDERHOLEN_MS = [3000, 10000]; // nach einem Fehlschlag schneller nachfassen, erst dann "nicht erreichbar"
 	var NACHLAUF_MS = 3 * 60 * 1000;
 	var TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
@@ -534,7 +535,7 @@
 		var alt = !!state.fetchedAt && Date.now() - state.fetchedAt > STALE_MS;
 		// Alter Stand und seit dem Intervall kein Abruf mehr (eingefrorene Timer): selbst nachladen
 		if (alt && !laeuftNoch() && Date.now() - letzterAbruf > REFRESH_MS + 5000) refresh();
-		var laedt = laeuftNoch();
+		var laedt = laeuftNoch() || !!wiederholung;
 		var problem = state.fetchedAt ? (alt || state.fehler) : false;
 		el.hidden = !problem;
 		el.classList.toggle('is-busy', laedt);
@@ -566,11 +567,31 @@
 	var abruf = 0;
 	var laeuftSeit = 0;
 	var letzterAbruf = 0;
+	var fehlversuche = 0;
+	var wiederholung = null;
 	function laeuftNoch() {
 		return !!laeuftSeit && Date.now() - laeuftSeit < TIMEOUT_MS + 2000;
 	}
+	/*
+	 * Nach dem Aufwachen (Home-Screen-App am Morgen) scheitert der erste Abruf oft: iOS hat das
+	 * Netz noch nicht wieder, oder der Server baut den Stand erst neu. Darum zweimal kurz
+	 * nachfassen und solange "Daten werden geladen" zeigen statt eines Stands vom Vorabend
+	 * mit "nicht erreichbar". Als Erfolg zaehlt nur ein Stand, der nicht schon alt ist.
+	 */
+	function nachAbruf() {
+		var frisch = state.ok && !state.fehler && !!state.fetchedAt && Date.now() - state.fetchedAt <= STALE_MS;
+		if (frisch) {
+			fehlversuche = 0;
+			return;
+		}
+		if (fehlversuche < WIEDERHOLEN_MS.length) {
+			var warte = WIEDERHOLEN_MS[fehlversuche++];
+			wiederholung = setTimeout(function () { wiederholung = null; refresh(); }, warte);
+		}
+	}
 	function refresh() {
 		if (laeuftNoch() || !window.fetch) return;
+		if (wiederholung) { clearTimeout(wiederholung); wiederholung = null; }
 		var nr = ++abruf;
 		laeuftSeit = letzterAbruf = Date.now();
 		var ctrl = window.AbortController ? new AbortController() : null;
@@ -584,6 +605,7 @@
 				clearTimeout(timer);
 				if (nr !== abruf) return;
 				laeuftSeit = 0;
+				nachAbruf();
 				kopfSchreiben();
 			});
 	}
@@ -591,6 +613,7 @@
 	/** Zurueck im Vordergrund (Tab, Home-Screen-App, Netz wieder da): sofort nachrechnen und laden. */
 	function aufwachen() {
 		if (document.hidden) return;
+		fehlversuche = 0;
 		tick();
 		listeSchreiben();
 		// focus und visibilitychange kommen oft zusammen; ein Abruf reicht
