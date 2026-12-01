@@ -1083,7 +1083,7 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 }
 
 /* "Naechste Zuege" ohne Tafelkasten, jede Fahrt ist eine eigene Karte, auf Handy und
-   Desktop nur die Richtung der Routenleiste. Der Titel ("Prisdorf → Hamburg") doppelt die
+   Desktop nur die Richtung der Routenleiste, in voller Breite wie die Lagekarte. Der Titel ("Prisdorf → Hamburg") doppelt die
    Leiste und ist nur noch fuer Screenreader da. Der naechste Zug bekommt einen blauen
    Rahmen statt des Strichs links, der aufgeklappte Laufweg haengt unten an seiner Karte.
    Die S-Bahn bleibt unveraendert. */
@@ -1091,7 +1091,7 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .js #abfahrten .boards { grid-template-columns: 1fr; }
 .js #abfahrten .boards--nur-hin .board[data-richtung="rueck"], .js #abfahrten .boards--nur-rueck .board[data-richtung="hin"] { display: none; }
 .js #abfahrten .board { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-.js #abfahrten .board__list { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.js #abfahrten .board__list { display: flex; flex-direction: column; gap: 8px; }
 .js #abfahrten .dep, .js #abfahrten .board__empty, .js #abfahrten .dep-lauf {
 	background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
@@ -1108,9 +1108,6 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .js #abfahrten .dep-lauf { margin-top: -8px; padding: 2px 14px 14px; border-top: 0; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); }
 .js #abfahrten .dep--mein { background: color-mix(in srgb, var(--series) 8%, var(--surface)); box-shadow: var(--shadow); }
 .js #abfahrten .dep--mein.dep--offen + .dep-lauf { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
-@media (max-width: 760px) {
-	.js #abfahrten .board__list { max-width: none; }
-}
 
 /* Statistik: Filterleiste, Legende und Verlauf je Tag */
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
