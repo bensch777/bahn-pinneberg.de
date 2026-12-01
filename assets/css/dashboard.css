@@ -1089,28 +1089,28 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
    Desktop nur die Richtung der Routenleiste, in voller Breite wie die Lagekarte. Der Titel ("Prisdorf → Hamburg") doppelt die
    Leiste und ist nur noch fuer Screenreader da. Der naechste Zug bekommt einen blauen
    Rahmen statt des Strichs links, der aufgeklappte Laufweg haengt unten an seiner Karte.
-   Die S-Bahn bleibt unveraendert. */
-.js #abfahrten .board__head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.js #abfahrten .boards { grid-template-columns: 1fr; }
-.js #abfahrten .boards--nur-hin .board[data-richtung="rueck"], .js #abfahrten .boards--nur-rueck .board[data-richtung="hin"] { display: none; }
-.js #abfahrten .board { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-.js #abfahrten .board__list { display: flex; flex-direction: column; gap: 8px; }
-.js #abfahrten .dep, .js #abfahrten .board__empty, .js #abfahrten .dep-lauf {
+   Die S-Bahn (#s3) sieht genauso aus. */
+.js :is(#abfahrten, #s3) .board__head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.js :is(#abfahrten, #s3) .boards { grid-template-columns: 1fr; }
+.js :is(#abfahrten, #s3) .boards--nur-hin .board[data-richtung="rueck"], .js :is(#abfahrten, #s3) .boards--nur-rueck .board[data-richtung="hin"] { display: none; }
+.js :is(#abfahrten, #s3) .board { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.js :is(#abfahrten, #s3) .board__list { display: flex; flex-direction: column; gap: 8px; }
+.js :is(#abfahrten, #s3) .dep, .js :is(#abfahrten, #s3) .board__empty, .js :is(#abfahrten, #s3) .dep-lauf {
 	background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
-.js #abfahrten .dep { padding: 10px 14px; border-radius: 14px; box-shadow: var(--shadow); }
-.js #abfahrten .board__empty { padding: 14px; border-radius: 14px; box-shadow: var(--shadow); }
-.js #abfahrten .dep--lauf { padding-right: 32px; }
-.js #abfahrten .dep--lauf::after { right: 16px; top: 21px; }
-.js #abfahrten .dep--offen::after { top: 24px; }
-.js #abfahrten .dep__auf { inset: 0; border-radius: 14px; }
-.js #abfahrten .dep--next::before, .js #abfahrten .dep--next.dep--offen + .dep-lauf::before { display: none; }
-.js #abfahrten .dep--next, .js #abfahrten .dep--next.dep--offen + .dep-lauf { border-color: color-mix(in srgb, var(--series) 70%, transparent); border-width: 1.5px; }
-.js #abfahrten .dep--offen { border-bottom: 0; border-radius: 14px 14px 0 0; }
-.js #abfahrten .dep--offen .dep__auf { border-radius: 14px 14px 0 0; }
-.js #abfahrten .dep-lauf { margin-top: -8px; padding: 2px 14px 14px; border-top: 0; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); }
-.js #abfahrten .dep--mein { background: color-mix(in srgb, var(--series) 8%, var(--surface)); box-shadow: var(--shadow); }
-.js #abfahrten .dep--mein.dep--offen + .dep-lauf { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
+.js :is(#abfahrten, #s3) .dep { padding: 10px 14px; border-radius: 14px; box-shadow: var(--shadow); }
+.js :is(#abfahrten, #s3) .board__empty { padding: 14px; border-radius: 14px; box-shadow: var(--shadow); }
+.js :is(#abfahrten, #s3) .dep--lauf { padding-right: 32px; }
+.js :is(#abfahrten, #s3) .dep--lauf::after { right: 16px; top: 21px; }
+.js :is(#abfahrten, #s3) .dep--offen::after { top: 24px; }
+.js :is(#abfahrten, #s3) .dep__auf { inset: 0; border-radius: 14px; }
+.js :is(#abfahrten, #s3) .dep--next::before, .js :is(#abfahrten, #s3) .dep--next.dep--offen + .dep-lauf::before { display: none; }
+.js :is(#abfahrten, #s3) .dep--next, .js :is(#abfahrten, #s3) .dep--next.dep--offen + .dep-lauf { border-color: color-mix(in srgb, var(--series) 70%, transparent); border-width: 1.5px; }
+.js :is(#abfahrten, #s3) .dep--offen { border-bottom: 0; border-radius: 14px 14px 0 0; }
+.js :is(#abfahrten, #s3) .dep--offen .dep__auf { border-radius: 14px 14px 0 0; }
+.js :is(#abfahrten, #s3) .dep-lauf { margin-top: -8px; padding: 2px 14px 14px; border-top: 0; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); }
+.js :is(#abfahrten, #s3) .dep--mein { background: color-mix(in srgb, var(--series) 8%, var(--surface)); box-shadow: var(--shadow); }
+.js :is(#abfahrten, #s3) .dep--mein.dep--offen + .dep-lauf { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
 
 /* Zugkarte (zugKarte in dashboard.js): Kopf mit Linie, Ziel und Status, darunter Abfahrt
    links und Ankunft rechts mit einer Linie dazwischen, Hinweise in einer eigenen Box */
@@ -1172,9 +1172,9 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zk__hinweise small + small { margin-top: 2px; }
 .zk__hinweise .dep__ersatz { color: var(--ink) !important; }
 .dep--cancelled .zk__route, .dep--cancelled .linie { opacity: 0.75; }
-.js #abfahrten .dep--karte.dep--lauf::after { top: 20px; }
-.js #abfahrten .dep--karte.dep--offen::after { top: 23px; }
-.js #abfahrten .dep--skelett { min-height: 92px; }
+.js :is(#abfahrten, #s3) .dep--karte.dep--lauf::after { top: 20px; }
+.js :is(#abfahrten, #s3) .dep--karte.dep--offen::after { top: 23px; }
+.js :is(#abfahrten, #s3) .dep--skelett { min-height: 92px; }
 @media (max-width: 380px) {
 	.zk__zeit { font-size: 21px; }
 	.zk__fahrt { gap: 0 8px; }
