@@ -490,6 +490,27 @@ function test_kaputtes_xml_gilt_als_nicht_erreichbar()
     t_eq('Dammtor', t_zeile($r, 'rueck', '75514')['ab'], 'ab Dammtor');
 }
 
+function test_ploetzlich_leere_richtung_gilt_als_fehler()
+{
+    $now = t_now()->getTimestamp();
+    $alt = t_build(t_standard());
+    $alt['fetched_at'] = date('c', $now - 60);
+    $leer = t_build(t_standard(['APD' => null]));
+    t_eq(true, abf_leer_unplausibel($leer, $alt, $now), 'Hinrichtung ploetzlich leer, alter Stand hatte kommende Zuege');
+    $beide = $leer;
+    $beide['richtungen'] = ['hin' => [], 'rueck' => []];
+    t_eq(true, abf_leer_unplausibel($beide, $alt, $now), 'beide Richtungen leer');
+    t_eq(false, abf_leer_unplausibel(t_build(t_standard()), $alt, $now), 'voller Stand ist plausibel');
+    $altAlt = $alt;
+    $altAlt['fetched_at'] = date('c', $now - ABF_LEER_GNADE - 1);
+    t_eq(false, abf_leer_unplausibel($beide, $altAlt, $now), 'nach der Gnadenfrist gilt leer als echt');
+    $spaet = $now + 3 * 3600;
+    $altSpaet = $alt;
+    $altSpaet['fetched_at'] = date('c', $spaet - 60);
+    t_eq(false, abf_leer_unplausibel($beide, $altSpaet, $spaet), 'alte Zuege schon vorbei (Betriebsende): leer ist echt');
+    t_eq(false, abf_leer_unplausibel($beide, null, $now), 'ohne alten Stand');
+}
+
 // --- Laufweg zum Aufklappen ------------------------------------------------
 
 function test_laufweg_ab_einstieg_mit_prognose()

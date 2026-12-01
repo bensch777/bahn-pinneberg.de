@@ -55,6 +55,7 @@ const ABF_ZUG_CACHE  = NORDBAHN_CACHE_DIR . '/zuege.json'; // Ursachen je Zugnum
 const ABF_ZUG_TTL    = 300;                                 // Sekunden, die eine Ursache gilt
 const ABF_ZUG_MAX    = 16;                                  // Zugabfragen je Aufbereitung
 const ABF_TAFEL_MEMO = 45;                                  // Sekunden, die eine Tafel im Sammellauf fuer weitere Bahnhoefe gilt
+const ABF_LEER_GNADE = 600;                                 // Sekunden, die eine ploetzlich leere Richtung als Fehler gilt (abf_leer_unplausibel)
 
 /**
  * Erreicht ein Zug mit diesem Ziel den Heimatbahnhof? Bis Elmshorn ja, sofern
@@ -1249,6 +1250,9 @@ function abf_cached($heimat, $nach = null)
     $lock = @fopen($lockFile, 'c');
     if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
         $result = $nach === null ? abf_build('abf_fetch', $heimat) : abf_strecke_build('abf_fetch', $heimat, $nach);
+        if ($result !== null && abf_leer_unplausibel($result, $cached)) {
+            $result = null; // wie ein Fehler: alter Stand mit ok=false, naechster Abruf versucht es neu
+        }
         if ($result !== null) {
             nordbahn_write_json($cacheFile, $result);
             if ($nach === null) {
@@ -1269,6 +1273,40 @@ function abf_cached($heimat, $nach = null)
     }
 
     return $cached;
+}
+
+/**
+ * Ist eine Richtung im neuen Stand ploetzlich leer, obwohl der alte Stand (hoechstens
+ * ABF_LEER_GNADE Sekunden alt) dort noch kommende Zuege hatte? Dann hat der
+ * Stationsmonitor sehr wahrscheinlich eine leere oder halbe Tafel geliefert (eine
+ * Tafel fehlt, gueltiges XML ohne Abfahrten). Ohne diese Pruefung stand auf der
+ * Seite "Keine Abfahrt in den naechsten zwei Stunden" mit frischem Zeitstempel.
+ * Nach ABF_LEER_GNADE Sekunden gilt ein leerer Stand wieder als echt (Betriebsende,
+ * Sperrung), damit die Seite nicht ewig an alten Zuegen haengt.
+ */
+function abf_leer_unplausibel(array $neu, $alt, $now = null)
+{
+    if (!is_array($alt) || empty($alt['richtungen']) || empty($alt['fetched_at'])) {
+        return false;
+    }
+    $now = $now ?? time();
+    $altZeit = strtotime((string) $alt['fetched_at']);
+    if ($altZeit === false || $now - $altZeit > ABF_LEER_GNADE) {
+        return false;
+    }
+    foreach (['hin', 'rueck'] as $dir) {
+        if (!empty($neu['richtungen'][$dir])) {
+            continue;
+        }
+        foreach ($alt['richtungen'][$dir] ?? [] as $row) {
+            $t = strtotime((string) ($row['ist'] ?? '') ?: (string) ($row['zeit'] ?? ''));
+            if ($t !== false && $t >= $now) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 /** Cache-Datei fuer einen Heimatbahnhof oder eine Strecke zwischen zwei Bahnhoefen. */
