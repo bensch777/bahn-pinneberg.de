@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-12-01', [
+        ['Keine Züge „ab Pinneberg“ mehr unter Von Hamburg', 'Züge, die regulär erst in Pinneberg beginnen, standen seit Oktober mit dem Chip „ab Pinneberg“ in der Liste ab Hamburg, obwohl man sie von dort nur mit der S-Bahn erreicht. Seit Start und Ziel frei wählbar sind, braucht es diesen Umweg nicht mehr: Unter „Von Hamburg“ stehen nur Züge, die in Hamburg abfahren, die Pinneberger Starter zeigt „Von Pinneberg“.'],
+    ]],
     ['2026-11-30', [
         ['Footer ohne Kanäle', 'Die Links zu Telegram und X sind aus dem Footer verschwunden, er besteht jetzt nur noch aus dem Projekthinweis und den Seitenlinks. Der Hinweis lautet „keine offizielle Seite von Nordbahn/DB“, weil die Seite längst auch DB-Regio-Züge zeigt.'],
         ['S-Bahn mit eigener Von/Nach-Auswahl', 'Fällt die Nordbahn aus, steht der Bereich „S-Bahn“ jetzt direkt unter den nächsten Zügen und hat eine eigene Leiste „Von … Nach …“. Zur Wahl stehen Altona, Sternschanze, Dammtor, Stadthausbrücke, Jungfernstieg und Hamburg Hbf sowie Pinneberg, Thesdorf, Halstenbek, Krupunder und Eidelstedt. Die Tafel zeigt alle S-Bahnen, die am Ziel halten, also zum Beispiel von Jungfernstieg nach Altona die S1 und die S3, jeweils mit der Ankunft dort. Pinneberg mit einer Hamburger Station bleibt gemerkt, jede andere Wahl gilt bis Tagesende. Die S-Bahn erscheint wie bisher nur bei einer Störung der Nordbahn.'],
