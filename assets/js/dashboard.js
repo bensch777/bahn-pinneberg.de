@@ -2052,7 +2052,7 @@
 		});
 	}
 
-	/** Eine S-Bahn-Tafel fuellen. */
+	/** Eine S-Bahn-Tafel fuellen: jede Fahrt eine Zugkarte wie bei der Nordbahn (zugKarte), ohne Laufweg. */
 	function renderS3Board(list, deps) {
 		clear(list);
 		if (!deps.length) {
@@ -2061,27 +2061,21 @@
 		}
 		var nextMarked = false;
 		deps.forEach(function (d) {
-			var late = !d.ausfall && d.delay_min >= 3;
-			var cls = 'dep' + (d.ausfall ? ' dep--cancelled' : late ? ' dep--late' : '');
-			if (!d.ausfall && !nextMarked) { cls += ' dep--next'; nextMarked = true; }
-			var time = late ? zeitSpaet(fmtClock(d.zeit), fmtClock(d.ist), d.delay_min) : el('div', { class: 'dep__time' }, [fmtClock(d.zeit)]);
-			if (d.ausfall) time.appendChild(el('small', { text: 'fällt aus' }));
-			var cd = d.ausfall ? '' : fmtCountdown(d.ist || d.zeit);
-			if (cd) time.appendChild(el('small', { class: 'dep__countdown', text: cd }));
-			var dest = el('div', { class: 'dep__dest', title: d.ziel }, [el('span', { class: 'dep__ziel', text: d.ziel })]);
+			// Felder der S-Bahn (delay_min, an.zeit als ISO) auf die der Nordbahn-Karte bringen
+			var z = { linie: d.linie || 'S3', ziel: d.ziel || '', zeit: d.zeit, ist: d.ist, verspaetung: d.delay_min || 0, ausfall: !!d.ausfall, gleis: d.gleis || '', quelle: 'hvv' };
+			var late = !z.ausfall && z.verspaetung >= 3;
+			var cls = 'dep' + (z.ausfall ? ' dep--cancelled' : late ? ' dep--late' : '');
+			if (!z.ausfall && !nextMarked) { cls += ' dep--next'; nextMarked = true; }
+			var dest = el('div', { class: 'dep__dest', title: z.ziel }, [el('span', { class: 'dep__ziel', text: z.ziel })]);
 			// Ankunft dort, wo es fuer Pendler zaehlt: am Stadtbahnhof bzw. in Pinneberg (wie nb_render_s3_ankunft)
-			var an = d.an;
-			if (an && !d.ausfall && an.zeit) {
-				if (an.ausfall) dest.appendChild(el('small', { class: 'dep__an dep__an--ausfall', text: 'Halt ' + an.name + ' entfällt' }));
-				else {
-					var anLate = an.verspaetung >= 3 && an.ist;
-					var anOrt = d.ziel === an.name ? '' : an.name + ' '; // "Pinneberg, an 17:02" statt doppelt Pinneberg
-					var anEl = el('small', { class: 'dep__an', text: 'an ' + anOrt + (anLate ? '' : fmtClock(an.zeit)) });
-					dest.appendChild(anLate ? ankunftSpaet(anEl, fmtClock(an.ist), fmtClock(an.zeit)) : anEl);
-				}
+			var an = null;
+			if (d.an && !z.ausfall && d.an.zeit) {
+				if (d.an.ausfall) dest.appendChild(el('small', { class: 'dep__an dep__an--ausfall', text: 'Halt ' + d.an.name + ' entfällt' }));
+				else an = { zeit: fmtClock(d.an.zeit), ist: d.an.ist ? fmtClock(d.an.ist) : null, verspaetung: d.an.verspaetung || 0, name: d.an.name };
 			}
-			var platform = el('div', { class: 'dep__platform', text: d.gleis ? 'Gl. ' + d.gleis : '' });
-			list.appendChild(el('li', { class: cls }, [el('span', { class: 'dep__dot' }), time, el('div', { class: 'dep__line' }, [linieTag(d.linie || 'S3')]), dest, platform]));
+			var row = zugKarte(z, cls, late, dest, an, false);
+			if (z.ausfall || late) row.setAttribute('aria-label', (z.ausfall ? 'Fällt aus: ' : 'Verspätet um ' + z.verspaetung + ' Minuten: ') + fmtClock(z.zeit) + ' ' + z.linie + ' nach ' + z.ziel);
+			list.appendChild(row);
 		});
 	}
 
