@@ -53,17 +53,6 @@ function nb_karte_linie_klasse($linie)
     return strtolower(preg_replace('/[^a-z0-9]/i', '', (string) $linie));
 }
 
-/** Chip fuer die Verspaetung: ab 3 Minuten gelb, ab 10 rot, sonst leer. */
-function nb_karte_delay_pill($min)
-{
-    $min = (int) $min;
-    if ($min < 3) {
-        return '';
-    }
-
-    return '<span class="pill ' . ($min >= 10 ? 'pill--ausfall' : 'pill--teil') . '">+' . $min . '</span>';
-}
-
 /** Planzeit fuer die Reihenfolge: Pinneberg (dort fahren alle Linien durch), sonst der erste Halt. */
 function nb_karte_sortzeit(array $z)
 {
@@ -80,6 +69,65 @@ function nb_karte_sortzeit(array $z)
     }
 
     return $erste ?? 0;
+}
+
+/** Uhrzeit HH:MM in Berliner Zeit aus einem ISO-Zeitstempel, leer ohne Zeit. */
+function nb_karte_uhr($iso)
+{
+    if (!$iso) {
+        return '';
+    }
+    try {
+        return (new DateTime($iso))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('H:i');
+    } catch (Exception $e) {
+        return '';
+    }
+}
+
+/** Zeit fuer die Zugkarte: verspaetet die Planzeit klein durchgestrichen, die erwartete rot. */
+function nb_karte_zeit($plan, $ist, $spaet)
+{
+    $p = nb_karte_uhr($plan);
+    $i = nb_karte_uhr($ist);
+    if ($spaet && $i !== '' && $i !== $p) {
+        return '<s class="zk__plan">' . nb_e($p) . '</s> <span class="zk__ist">' . nb_e($i) . '</span>';
+    }
+
+    return nb_e($p !== '' ? $p : ($i !== '' ? $i : '–'));
+}
+
+/**
+ * Ein Zug als Karte wie in karte.js (zeileBauen), fuer den ersten Aufbau aus dem Cache:
+ * Linie und Strecke oben, Abfahrt am Start und Ankunft am Ziel, Stand und Hinweis.
+ * Fortschritt, Countdown und Aufklappen kommen erst mit dem Script.
+ */
+function nb_karte_zugkarte(array $z)
+{
+    $halte = array_values(array_filter($z['halte'] ?? [], function ($x) {
+        return !empty($x['bedient']);
+    }));
+    $start = $halte[0] ?? [];
+    $ziel = $halte ? $halte[count($halte) - 1] : [];
+    $d = (int) ($z['verspaetung'] ?? 0);
+    $pille = $d >= 3 ? '<span class="zk__pille ' . ($d >= 10 ? 'zk__pille--rot' : 'zk__pille--gelb') . '">+' . $d . ' Min</span>' : '';
+    $lage = $z['lage'] ?? [];
+    $status = $z['status'] ?? '';
+    if ($status === 'unterwegs' && !empty($lage['nach']['name'])) {
+        $text = 'Nächster Halt ' . $lage['nach']['name'] . ' ' . nb_karte_uhr($lage['nach']['an'] ?? null);
+    } else {
+        $text = (string) ($lage['text'] ?? '');
+    }
+
+    return '<li class="zk-zug"><div class="zugliste__kopf">'
+        . '<div class="zk__kopf"><span class="linie linie--' . nb_e(nb_karte_linie_klasse($z['linie'] ?? '')) . '">' . nb_e($z['linie'] ?? '') . '</span>'
+        . '<span class="zk__route"><span class="dep__richtung">' . nb_e($z['von'] ?? '') . '</span><span class="zk__nach"><span class="dep__pfeil">&rarr;</span><span class="dep__ziel">' . nb_e($z['nach'] ?? '') . '</span></span></span>'
+        . $pille . '</div>'
+        . '<div class="zk__fahrt"><div class="zk__zeit">' . nb_karte_zeit($start['ab'] ?? $start['an'] ?? null, $start['ab_ist'] ?? $start['an_ist'] ?? null, (int) ($start['verspaetung'] ?? 0) >= 3) . '</div>'
+        . '<div class="zk__strecke" aria-hidden="true"><span class="zk__punkt"></span><span class="zk__strich"></span><span class="zk__punkt zk__punkt--ziel"></span></div>'
+        . '<div class="zk__zeit zk__an">' . nb_karte_zeit($ziel['an'] ?? $ziel['ab'] ?? null, $ziel['an_ist'] ?? $ziel['ab_ist'] ?? null, (int) ($ziel['verspaetung'] ?? 0) >= 3) . '</div></div>'
+        . ($text !== '' ? '<p class="zk__lage">' . nb_e($text) . '</p>' : '')
+        . (($z['hinweis'] ?? '') !== '' ? '<div class="zk__hinweise"><small>' . nb_e($z['hinweis']) . '</small></div>' : '')
+        . '</div></li>';
 }
 
 /**
@@ -107,10 +155,7 @@ function nb_karte_liste(array $zuege)
         });
         $h .= '<h3 class="zugliste__richtung">' . $titel[$r] . '</h3><ul class="zugliste">';
         foreach ($gruppen[$r] as $z) {
-            $h .= '<li><div class="zugliste__kopf"><span class="linie linie--' . nb_e(nb_karte_linie_klasse($z['linie'] ?? '')) . '">' . nb_e($z['linie'] ?? '') . '</span>'
-                . '<span class="zugliste__text"><strong>' . nb_e($z['von'] ?? '') . ' &rarr; ' . nb_e($z['nach'] ?? '') . '</strong>'
-                . '<span class="zugliste__lage">' . nb_e($z['lage']['text'] ?? '') . (($z['hinweis'] ?? '') !== '' ? ' &middot; ' . nb_e($z['hinweis']) : '') . '</span></span>'
-                . nb_karte_delay_pill($z['verspaetung'] ?? 0) . '</div></li>';
+            $h .= nb_karte_zugkarte($z);
         }
         $h .= '</ul>';
     }

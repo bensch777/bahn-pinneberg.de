@@ -1411,6 +1411,43 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zugliste__leer { margin: 0; color: var(--muted); font-size: 15px; }
 #karte-liste { padding: 6px 20px; }
 #karte-liste .zugliste__leer { padding: 8px 0; }
+/* "Zuege unterwegs" als Zugkarten wie "Naechste Zuege" auf der Startseite: kein Kasten um
+   die Liste, jeder Zug eine eigene Karte, der naechste Zug am Heimatbahnhof mit blauem
+   Rahmen. Die Linie zwischen Abfahrt und Ankunft fuellt sich, der Punkt darauf ist der Zug. */
+.js #karte-liste { padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.js #karte-liste .zugliste { display: flex; flex-direction: column; gap: 8px; }
+.js #karte-liste .zugliste > li {
+	padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 14px;
+	background: var(--surface); box-shadow: var(--shadow);
+}
+.js #karte-liste .zugliste > li.zk-zug--next { border-color: color-mix(in srgb, var(--series) 70%, transparent); border-width: 1.5px; }
+.js #karte-liste .zugliste__richtung { padding: 14px 2px 6px; }
+.js #karte-liste .zugliste__richtung:first-child { padding-top: 0; }
+.js #karte-liste .zugliste + .zugliste__richtung { margin-top: 0; border-top: 0; }
+.js #karte-liste .zugliste__leer { padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); box-shadow: var(--shadow); }
+.js #karte-liste .zugliste__geteilt-weg { margin-bottom: 8px; }
+#karte-liste .zk-zug .zugliste__kopf { display: block; padding: 10px 0; }
+.js #karte-liste .zk-zug .zugliste__kopf { padding: 0 22px 0 0; }
+.js #karte-liste .zugliste__kopf::after { top: 9px; right: 2px; }
+.js #karte-liste .zugliste__zug.ist-offen .zugliste__kopf::after { top: 13px; }
+.js #karte-liste .zugliste__knopf { inset: -10px -14px; border-radius: 14px; }
+.js #karte-liste .zugliste__auf { max-width: none; margin-top: 10px; padding: 4px 0 2px; border-top: 1px solid var(--line); }
+.js #karte-liste .zk-zug--ziel .zugliste__kopf { opacity: 0.7; }
+.zk__pille--gelb { background: color-mix(in srgb, var(--warning) 24%, transparent); color: var(--warn-text); }
+.zk__strecke--live { position: relative; }
+.zk__strecke--live .zk__strich { background: linear-gradient(90deg, var(--series) calc(var(--anteil, 0) * 100%), var(--line) calc(var(--anteil, 0) * 100%)); }
+.zk__zug {
+	position: absolute; top: 50%; left: calc(4px + (100% - 8px) * var(--anteil, 0)); width: 12px; height: 12px; margin: -6px 0 0 -6px;
+	border-radius: 50%; background: var(--series); box-shadow: 0 0 0 3px color-mix(in srgb, var(--series) 22%, transparent);
+}
+.zk__lage { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.zk__lage--live::before {
+	content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--series); vertical-align: middle;
+}
+#karte-liste .zk__hinweise { margin-top: 6px; }
+/* Lange Strecken brechen um, Pfeil und Ziel bleiben dabei zusammen (wie im Rueckweg-Kopf der Startseite) */
+#karte-liste .zk__route { flex-wrap: wrap; }
+#karte-liste .zk__nach { display: inline-flex; gap: 6px; white-space: nowrap; }
 /* Popup eines Zuges */
 .karte-popup p { margin: 0 0 6px; }
 .karte-popup__kopf { display: flex; align-items: center; gap: 8px; }
