@@ -1397,14 +1397,7 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .lauf__halt--vorbei .lauf__name, .lauf__halt--vorbei .lauf__zeit { color: var(--muted); font-weight: 500; }
 .lauf__halt--vorbei .lauf__punkt::after { background: var(--line); border-color: var(--line); }
 .lauf__halt--jetzt .lauf__punkt::after { box-shadow: 0 0 0 3px color-mix(in srgb, var(--series) 25%, transparent); }
-.zugliste__fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0 0 20px; font-size: 13px; color: var(--muted); }
-.zugliste__teilen {
-	margin-left: auto; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
-	color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
-}
-.zugliste__teilen:hover { border-color: var(--series); }
-.zugliste__teilen:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
-.zugliste__geteilt { color: var(--ink-2); word-break: break-all; }
+.zugliste__fuss { margin: 10px 0 0 20px; font-size: 13px; color: var(--muted); }
 .zugliste__geteilt-weg { padding: 10px 0 0 !important; }
 .zugliste__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .zugliste__lage { font-size: 13px; color: var(--muted); }
@@ -1435,16 +1428,32 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .js #karte-liste .zk-zug--ziel .zugliste__kopf { opacity: 0.7; }
 .zk__pille--gelb { background: color-mix(in srgb, var(--warning) 24%, transparent); color: var(--warn-text); }
 .zk__strecke--live { position: relative; }
+.zk__strecke--live .zk__strich { height: 3px; border-radius: 2px; }
 .zk__strecke--live .zk__strich { background: linear-gradient(90deg, var(--series) calc(var(--anteil, 0) * 100%), var(--line) calc(var(--anteil, 0) * 100%)); }
+/* Der Zug auf der Linie: unser Zugbild in einem weissen Kreis wie die Marker der Karte */
 .zk__zug {
-	position: absolute; top: 50%; left: calc(4px + (100% - 8px) * var(--anteil, 0)); width: 12px; height: 12px; margin: -6px 0 0 -6px;
-	border-radius: 50%; background: var(--series); box-shadow: 0 0 0 3px color-mix(in srgb, var(--series) 22%, transparent);
+	position: absolute; top: 50%; left: calc(4px + (100% - 8px) * var(--anteil, 0)); width: 30px; height: 30px; margin: -15px 0 0 -15px;
+	display: grid; place-items: center; border-radius: 50%; background: #fff;
+	border: 1.5px solid color-mix(in srgb, var(--series) 45%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
 }
+.zk__zug-bild { width: 20px; height: 20px; display: block; }
+/* Hinweise wie in der Vorlage: Warnsymbol links, Titel fett, je Satz ein Punkt */
+.zk-hinweis {
+	display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding: 9px 12px; border-radius: 10px;
+	background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 16%, transparent), color-mix(in srgb, var(--warning) 9%, transparent));
+}
+.zk-hinweis__symbol { width: 22px; height: 22px; flex: none; color: var(--warn-text); margin-top: 1px; }
+.zk-hinweis__text { min-width: 0; }
+.zk-hinweis__titel { display: block; font-size: 14px; font-weight: 700; color: var(--ink); }
+.zk-hinweis__liste { margin: 2px 0 0; padding: 0 0 0 16px; list-style: disc; font-size: 13px; color: var(--ink-2); }
+.zk-hinweis__liste li { margin: 1px 0 0; }
+.zk-hinweis__liste li::marker { color: var(--warn-text); }
+/* ein einzelner Hinweis braucht keinen Punkt */
+.zk-hinweis__liste li:only-child { list-style: none; margin-left: -16px; }
 .zk__lage { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .zk__lage--live::before {
 	content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--series); vertical-align: middle;
 }
-#karte-liste .zk__hinweise { margin-top: 6px; }
 /* Lange Strecken brechen um, Pfeil und Ziel bleiben dabei zusammen (wie im Rueckweg-Kopf der Startseite) */
 #karte-liste .zk__route { flex-wrap: wrap; }
 #karte-liste .zk__nach { display: inline-flex; gap: 6px; white-space: nowrap; }
