@@ -15,6 +15,11 @@
 	if (!app || !mapEl || !window.L) {
 		return;
 	}
+	// Start melden wie dashboard.js: ohne data-app nimmt das Inline-Skript im Head
+	// (nb_theme_head) die Klasse js nach zehn Sekunden wieder weg, und die Zugkarten
+	// fielen auf die Ansicht ohne Script zurueck (eine Box mit Trennlinien)
+	document.documentElement.setAttribute('data-app', '1');
+	document.documentElement.classList.add('js');
 
 	var REFRESH_MS = 30 * 1000;   // neuer Stand von api/karte
 	var TICK_MS = 1000;           // Positionen nachrechnen
