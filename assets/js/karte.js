@@ -443,7 +443,8 @@
 	}
 
 	function panelBauen(z, l) {
-		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [verlaufHtml(z, l)]);
+		// Der Hinweis steht in der Karte nur einzeilig, hier ganz
+		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [z.hinweis ? el('p', { class: 'lauf__hinweis', text: z.hinweis }) : null, verlaufHtml(z, l)]);
 		var knopf = el('button', { type: 'button', class: 'zugliste__teilen', text: 'Link teilen' });
 		knopf.addEventListener('click', function (ev) { ev.stopPropagation(); teilen(z); });
 		panel.appendChild(el('p', { class: 'zugliste__fuss' }, [
@@ -454,15 +455,65 @@
 		return panel;
 	}
 
-	function zeileBauen(z, l) {
+	/** Kurzer Stand fuer die Karte in der Liste: die Zeiten stehen schon gross darueber. */
+	function lageKurz(l) {
+		if (l.status === 'wartet') return 'Steht in ' + l.bei.name + (l.bei.gleis ? ', Gleis ' + l.bei.gleis : '');
+		if (l.status === 'halt') return 'Hält in ' + l.bei.name + (l.bei.ab ? ', weiter ' + uhr(l.bei.ab) : '');
+		if (l.status === 'ziel') return 'Angekommen in ' + l.bei.name;
+		return 'Nächster Halt ' + l.nach.name + ' ' + uhr(l.nach.arr);
+	}
+
+	/** Zeit wie auf der Startseite: verspaetet die Planzeit klein durchgestrichen, die erwartete gross und rot. */
+	function zeitTeile(plan, ist, spaet) {
+		return spaet && ist && uhr(ist) !== uhr(plan)
+			? [el('s', { class: 'zk__plan', text: uhr(plan) }), ' ', el('span', { class: 'zk__ist', text: uhr(ist) })]
+			: [uhr(plan || ist) || '–'];
+	}
+
+	/**
+	 * Ein Zug als Karte im Stil der Zugkarten der Startseite: Linie, Strecke und Status oben,
+	 * darunter Abfahrt am Start links und Ankunft am Ziel rechts; die Linie dazwischen zeigt,
+	 * wie weit der Zug ist. Darunter der Stand in einer Zeile, Hinweise in der gelben Box.
+	 */
+	function zeileBauen(z, l, naechster, now) {
 		var d = l.verspaetung;
 		var auf = !!offen[z.zug];
-		var li = el('li', { class: 'zugliste__zug' + (auf ? ' ist-offen' : ''), 'data-zug': z.zug });
-		var kopf = el('div', { class: 'zugliste__kopf', html:
-			'<span class="linie linie--' + esc(linieKlasse(z.linie)) + '">' + esc(z.linie) + '</span>'
-			+ '<span class="zugliste__text"><strong>' + esc(z.von) + ' &rarr; ' + esc(z.nach) + '</strong>'
-			+ '<span class="zugliste__lage">' + esc(lageText(l)) + (z.hinweis ? ' &middot; ' + esc(z.hinweis) : '') + '</span></span>'
-			+ (d >= 3 ? '<span class="pill ' + (d >= 10 ? 'pill--ausfall' : 'pill--teil') + '">+' + d + '</span>' : '') });
+		var b = z._bedient, h = z._halte;
+		var start = h[b[0]], ziel = h[b[b.length - 1]];
+		var li = el('li', { class: 'zugliste__zug zk-zug' + (auf ? ' ist-offen' : '') + (naechster ? ' zk-zug--next' : '') + (l.status === 'ziel' ? ' zk-zug--ziel' : ''), 'data-zug': z.zug });
+
+		var pille;
+		if (d >= 3) pille = el('span', { class: 'zk__pille ' + (d >= 10 ? 'zk__pille--rot' : 'zk__pille--gelb'), text: '+' + d + ' Min' });
+		else if (l.status === 'wartet') {
+			var min = Math.max(0, Math.round((start.dep - now) / 60000));
+			pille = el('span', { class: 'zk__pille' + (min <= 10 ? ' zk__pille--bald' : ''), text: min < 1 ? 'jetzt' : 'in ' + min + ' Min' });
+		} else if (l.status === 'ziel') pille = el('span', { class: 'zk__pille', text: 'angekommen' });
+		// puenktlich unterwegs: keine Pille, wie auf der Startseite steht nur, was auffaellt
+		var kopf = el('div', { class: 'zk__kopf' }, [
+			el('span', { class: 'linie linie--' + linieKlasse(z.linie), text: z.linie }),
+			el('span', { class: 'zk__route' }, [el('span', { class: 'dep__richtung', text: z.von }), el('span', { class: 'zk__nach' }, [el('span', { class: 'dep__pfeil', text: '→' }), el('span', { class: 'dep__ziel', text: z.nach })])]),
+			pille
+		]);
+
+		// Fortschritt nach Zeit von der Abfahrt am Start bis zur Ankunft am Ziel
+		var dauer = ziel.arr - start.dep;
+		var anteil = l.status === 'wartet' ? 0 : l.status === 'ziel' ? 1 : (dauer > 0 ? Math.max(0, Math.min(1, (now - start.dep) / dauer)) : 0);
+		var strecke = el('div', { class: 'zk__strecke zk__strecke--live', 'aria-hidden': 'true' }, [
+			el('span', { class: 'zk__punkt' }), el('span', { class: 'zk__strich' }), el('span', { class: 'zk__punkt zk__punkt--ziel' }),
+			l.status === 'unterwegs' || l.status === 'halt' ? el('span', { class: 'zk__zug' }) : null
+		]);
+		// per CSSOM, ein style-Attribut liesse die Content-Security-Policy nicht zu
+		strecke.style.setProperty('--anteil', String(Math.round(anteil * 1000) / 1000));
+		var fahrt = el('div', { class: 'zk__fahrt' }, [
+			el('div', { class: 'zk__zeit' }, zeitTeile(start.planAb || start.planAn, start.dep, start.verspaetung >= 3)),
+			strecke,
+			el('div', { class: 'zk__zeit zk__an' }, zeitTeile(ziel.planAn || ziel.planAb, ziel.arr, ziel.verspaetung >= 3))
+		]);
+		var lageZeile = el('p', { class: 'zk__lage' + (l.status === 'unterwegs' || l.status === 'halt' ? ' zk__lage--live' : ''), text: lageKurz(l) });
+
+		var teile = [kopf, fahrt, lageZeile];
+		if (z.hinweis) teile.push(el('div', { class: 'zk__hinweise' }, [el('small', { text: z.hinweis })]));
+		var oben = el('div', { class: 'zugliste__kopf' }, teile);
 		var knopf = el('button', { type: 'button', class: 'zugliste__knopf', 'aria-expanded': auf ? 'true' : 'false', 'aria-controls': 'zug-' + z.zug,
 			'aria-label': 'Halteverlauf: ' + z.linie + ' ' + z.von + ' nach ' + z.nach });
 		knopf.addEventListener('click', function () {
@@ -472,10 +523,20 @@
 			if (neu) neu.focus();
 			try { if (offen[z.zug] && window.plausible) window.plausible('Zugverlauf'); } catch (e) { /* egal */ }
 		});
-		kopf.appendChild(knopf);
-		li.appendChild(kopf);
+		oben.appendChild(knopf);
+		li.appendChild(oben);
 		if (auf) li.appendChild(panelBauen(z, l));
 		return li;
+	}
+
+	/** Erster Zug der Richtung, der den Heimatbahnhof noch erreicht: bekommt den blauen Rahmen wie der naechste Zug auf der Startseite. */
+	function naechsterAmHeimat(liste, now) {
+		var hb = heimat();
+		for (var i = 0; i < liste.length; i++) {
+			var halt = liste[i].z._halte.filter(function (st) { return st.id === hb && st.bedient; })[0];
+			if (halt && (halt.dep || halt.arr) > now) return liste[i].z.zug;
+		}
+		return null;
 	}
 
 	function listeSchreiben() {
@@ -503,7 +564,8 @@
 			if (!liste.length) return;
 			liste.sort(function (a, b) { return a.t - b.t; });
 			var ul = el('ul', { class: 'zugliste' });
-			liste.forEach(function (e) { ul.appendChild(zeileBauen(e.z, e.l)); n++; });
+			var naechster = naechsterAmHeimat(liste, now);
+			liste.forEach(function (e) { ul.appendChild(zeileBauen(e.z, e.l, e.z.zug === naechster, now)); n++; });
 			frag.appendChild(el('h3', { class: 'zugliste__richtung', text: r.titel }));
 			frag.appendChild(ul);
 		});
