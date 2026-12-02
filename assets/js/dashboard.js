@@ -1055,6 +1055,44 @@
 	 * dest ist das fertige Ziel-Element: seine Chips wandern in den Kopf, seine Zeilen
 	 * (small) in die Hinweisbox. an ist ankunft(d, key) oder null.
 	 */
+	/** Warndreieck als SVG (per DOM, die CSP laesst kein Inline-Markup per innerHTML zu, das hier ohnehin keins braucht). */
+	function warnSymbol() {
+		var ns = 'http://www.w3.org/2000/svg';
+		var svg = document.createElementNS(ns, 'svg');
+		svg.setAttribute('class', 'zk-hinweis__symbol');
+		svg.setAttribute('viewBox', '0 0 24 24');
+		svg.setAttribute('aria-hidden', 'true');
+		[['path', { d: 'M12 3.5 2.5 20h19L12 3.5Z', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }],
+			['path', { d: 'M12 10v4.5', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round' }],
+			['circle', { cx: '12', cy: '17.2', r: '1.1', fill: 'currentColor' }]].forEach(function (t) {
+			var n = document.createElementNS(ns, t[0]);
+			Object.keys(t[1]).forEach(function (k) { n.setAttribute(k, t[1][k]); });
+			svg.appendChild(n);
+		});
+		return svg;
+	}
+
+	/**
+	 * Hinweise wie auf der Live-Karte (hinweisBox in karte.js): Warnsymbol, Titel und je
+	 * Hinweis ein Punkt. Der freie Text (Ursache, Zuglauf) wird an Satzenden geteilt, die
+	 * Hinweise mit Klasse (Ersatz, Teilausfall, Dammtor) behalten ihre Hervorhebung.
+	 */
+	function hinweisBox(hinweise) {
+		var ul = el('ul', { class: 'zk-hinweis__liste' });
+		var n = 0;
+		hinweise.forEach(function (h) {
+			if (h.className) { ul.appendChild(el('li', { class: h.className }, Array.prototype.slice.call(h.childNodes))); n++; return; }
+			String(h.textContent).split(/\.\s+/).forEach(function (t) {
+				t = t.replace(/\.$/, '').trim();
+				if (t) { ul.appendChild(el('li', { text: t })); n++; }
+			});
+		});
+		return el('div', { class: 'zk-hinweis' }, [
+			warnSymbol(),
+			el('div', { class: 'zk-hinweis__text' }, [el('strong', { class: 'zk-hinweis__titel', text: n > 1 ? 'Hinweise' : 'Hinweis' }), ul])
+		]);
+	}
+
 	function zugKarte(d, cls, late, dest, an, mein) {
 		var kopf = el('div', { class: 'zk__kopf' }, [linieTag(d.linie)]);
 		var route = el('div', { class: 'zk__route', title: d.ziel });
@@ -1118,7 +1156,7 @@
 			anInfo
 		]);
 		var teile = [kopf, fahrt];
-		if (hinweise.length) teile.push(el('div', { class: 'zk__hinweise' }, hinweise));
+		if (hinweise.length) teile.push(hinweisBox(hinweise));
 		if (alternative) teile.push(alternative);
 		return el('li', { class: cls + ' dep--karte' }, teile);
 	}
@@ -1327,9 +1365,8 @@
 				el('span', { class: 'lauf__gleis', text: h.gleis ? 'Gl. ' + h.gleis : '' })
 			]));
 		});
-		// Lange Hinweise stehen in der Karte nur angerissen, hier ganz
-		var hinweis = d.hinweis && d.hinweis.length > 40 ? el('p', { class: 'lauf__hinweis', text: d.hinweis }) : null;
-		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [hinweis, ol, pdBlock(d), pkBlock(d, key)]);
+		// Hinweise stehen ganz in der Karte, hier nicht noch einmal
+		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, pdBlock(d), pkBlock(d, key)]);
 	}
 
 	/**

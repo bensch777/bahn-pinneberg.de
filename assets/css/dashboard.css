@@ -1450,6 +1450,7 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zk-hinweis__liste li::marker { color: var(--warn-text); }
 /* ein einzelner Hinweis braucht keinen Punkt */
 .zk-hinweis__liste li:only-child { list-style: none; margin-left: -16px; }
+.zk-hinweis__liste .dep__ersatz, .zk-hinweis__liste .dep__dammtor { color: var(--ink) !important; font-weight: 600; }
 .zk__lage { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .zk__lage--live::before {
 	content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--series); vertical-align: middle;
