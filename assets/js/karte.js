@@ -350,13 +350,12 @@
 	 * Zuege nach Fahrtrichtung, je Richtung nach der Planzeit in Pinneberg (dort fahren alle
 	 * drei Linien durch; fehlt der Halt, zaehlt der erste). Vormittags steht "Nach Hamburg"
 	 * vorn, ab 12 Uhr "Aus Hamburg", wie auf der Startseite. Jede Zeile klappt den ganzen
-	 * Halteverlauf mit Soll und Ist auf, dazu einen Link zum
-	 * Teilen (#zug=Nummer&halt=Bahnhof), der die Karte beim Empfaenger gleich aufklappt.
+	 * Halteverlauf mit Soll und Ist auf. Alte geteilte Links (#zug=Nummer&halt=Bahnhof)
+	 * klappen den Zug weiter auf, einen Knopf zum Teilen gibt es nicht mehr.
 	 */
 	var RICHTUNGEN = [{ id: 'hamburg', titel: 'Nach Hamburg' }, { id: 'nord', titel: 'Aus Hamburg' }];
 	var offen = {};        // zugnummer -> true, uebersteht das Neuschreiben der Liste
 	var geteilt = null;    // { zug, halt } aus dem Link, bis der Zug einmal gezeigt wurde
-	var teilenText = {};   // zugnummer -> Rueckmeldung nach dem Teilen
 
 	function hashLesen() {
 		var m = /(?:^|[#&])zug=(\d{3,6})(?:&halt=([A-Z]{1,5}))?/.exec(location.hash || '');
@@ -425,33 +424,9 @@
 		return ol;
 	}
 
-	function teilen(z) {
-		var url = location.origin + location.pathname + '#zug=' + encodeURIComponent(z.zug) + '&halt=' + encodeURIComponent(heimat());
-		var titel = z.linie + ' ' + z.von + ' → ' + z.nach;
-		function melden(t) {
-			teilenText[z.zug] = t;
-			listeSchreiben();
-			setTimeout(function () { if (teilenText[z.zug] === t) { delete teilenText[z.zug]; listeSchreiben(); } }, 4000);
-		}
-		if (navigator.share) {
-			navigator.share({ title: titel, text: titel + ' live verfolgen', url: url }).catch(function () { /* abgebrochen */ });
-		} else if (navigator.clipboard && navigator.clipboard.writeText) {
-			navigator.clipboard.writeText(url).then(function () { melden('Link kopiert'); }, function () { melden(url); });
-		} else {
-			melden(url);
-		}
-	}
-
 	function panelBauen(z, l) {
-		// Der Hinweis steht in der Karte nur einzeilig, hier ganz
-		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [z.hinweis ? el('p', { class: 'lauf__hinweis', text: z.hinweis }) : null, verlaufHtml(z, l)]);
-		var knopf = el('button', { type: 'button', class: 'zugliste__teilen', text: 'Link teilen' });
-		knopf.addEventListener('click', function (ev) { ev.stopPropagation(); teilen(z); });
-		panel.appendChild(el('p', { class: 'zugliste__fuss' }, [
-			el('span', { text: 'Zug ' + z.zug + (z.wagen ? ' · ' + z.wagen + ' Wagen' : '') }),
-			teilenText[z.zug] ? el('span', { class: 'zugliste__geteilt', role: 'status', text: teilenText[z.zug] }) : null,
-			knopf
-		]));
+		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [verlaufHtml(z, l)]);
+		panel.appendChild(el('p', { class: 'zugliste__fuss', text: 'Zug ' + z.zug + (z.wagen ? ' · ' + z.wagen + ' Wagen' : '') }));
 		return panel;
 	}
 
@@ -500,7 +475,9 @@
 		var anteil = l.status === 'wartet' ? 0 : l.status === 'ziel' ? 1 : (dauer > 0 ? Math.max(0, Math.min(1, (now - start.dep) / dauer)) : 0);
 		var strecke = el('div', { class: 'zk__strecke zk__strecke--live', 'aria-hidden': 'true' }, [
 			el('span', { class: 'zk__punkt' }), el('span', { class: 'zk__strich' }), el('span', { class: 'zk__punkt zk__punkt--ziel' }),
-			l.status === 'unterwegs' || l.status === 'halt' ? el('span', { class: 'zk__zug' }) : null
+			l.status === 'unterwegs' || l.status === 'halt'
+				? el('span', { class: 'zk__zug' }, [ZUG_BILD ? el('img', { class: 'zk__zug-bild', src: ZUG_BILD, alt: '', width: '20', height: '20' }) : null])
+				: null
 		]);
 		// per CSSOM, ein style-Attribut liesse die Content-Security-Policy nicht zu
 		strecke.style.setProperty('--anteil', String(Math.round(anteil * 1000) / 1000));
@@ -512,7 +489,7 @@
 		var lageZeile = el('p', { class: 'zk__lage' + (l.status === 'unterwegs' || l.status === 'halt' ? ' zk__lage--live' : ''), text: lageKurz(l) });
 
 		var teile = [kopf, fahrt, lageZeile];
-		if (z.hinweis) teile.push(el('div', { class: 'zk__hinweise' }, [el('small', { text: z.hinweis })]));
+		if (z.hinweis) teile.push(hinweisBox(z.hinweis));
 		var oben = el('div', { class: 'zugliste__kopf' }, teile);
 		var knopf = el('button', { type: 'button', class: 'zugliste__knopf', 'aria-expanded': auf ? 'true' : 'false', 'aria-controls': 'zug-' + z.zug,
 			'aria-label': 'Halteverlauf: ' + z.linie + ' ' + z.von + ' nach ' + z.nach });
@@ -527,6 +504,19 @@
 		li.appendChild(oben);
 		if (auf) li.appendChild(panelBauen(z, l));
 		return li;
+	}
+
+	var WARN_SVG = '<svg class="zk-hinweis__symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>';
+
+	/** Hinweise wie in der Vorlage: Warnsymbol, Titel, je Satz ein Punkt (Zuglauf und Ursache getrennt). */
+	function hinweisBox(text) {
+		var saetze = String(text).split(/\.\s+/).map(function (t) { return t.replace(/\.$/, '').trim(); }).filter(Boolean);
+		var ul = el('ul', { class: 'zk-hinweis__liste' });
+		saetze.forEach(function (t) { ul.appendChild(el('li', { text: t })); });
+		return el('div', { class: 'zk-hinweis' }, [
+			el('span', { html: WARN_SVG }),
+			el('div', { class: 'zk-hinweis__text' }, [el('strong', { class: 'zk-hinweis__titel', text: saetze.length > 1 ? 'Hinweise' : 'Hinweis' }), ul])
+		]);
 	}
 
 	/** Erster Zug der Richtung, der den Heimatbahnhof noch erreicht: bekommt den blauen Rahmen wie der naechste Zug auf der Startseite. */

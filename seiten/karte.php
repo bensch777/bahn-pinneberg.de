@@ -96,6 +96,24 @@ function nb_karte_zeit($plan, $ist, $spaet)
     return nb_e($p !== '' ? $p : ($i !== '' ? $i : '–'));
 }
 
+/** Hinweisbox wie hinweisBox in karte.js: Warnsymbol, Titel, je Satz ein Punkt. */
+function nb_karte_hinweis($text)
+{
+    $saetze = array_values(array_filter(array_map(function ($t) {
+        return trim(rtrim($t, '.'));
+    }, preg_split('/\.\s+/u', $text))));
+    if (!$saetze) {
+        return '';
+    }
+    $li = '';
+    foreach ($saetze as $t) {
+        $li .= '<li>' . nb_e($t) . '</li>';
+    }
+
+    return '<div class="zk-hinweis"><svg class="zk-hinweis__symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>'
+        . '<div class="zk-hinweis__text"><strong class="zk-hinweis__titel">' . (count($saetze) > 1 ? 'Hinweise' : 'Hinweis') . '</strong><ul class="zk-hinweis__liste">' . $li . '</ul></div></div>';
+}
+
 /**
  * Ein Zug als Karte wie in karte.js (zeileBauen), fuer den ersten Aufbau aus dem Cache:
  * Linie und Strecke oben, Abfahrt am Start und Ankunft am Ziel, Stand und Hinweis.
@@ -126,7 +144,7 @@ function nb_karte_zugkarte(array $z)
         . '<div class="zk__strecke" aria-hidden="true"><span class="zk__punkt"></span><span class="zk__strich"></span><span class="zk__punkt zk__punkt--ziel"></span></div>'
         . '<div class="zk__zeit zk__an">' . nb_karte_zeit($ziel['an'] ?? $ziel['ab'] ?? null, $ziel['an_ist'] ?? $ziel['ab_ist'] ?? null, (int) ($ziel['verspaetung'] ?? 0) >= 3) . '</div></div>'
         . ($text !== '' ? '<p class="zk__lage">' . nb_e($text) . '</p>' : '')
-        . (($z['hinweis'] ?? '') !== '' ? '<div class="zk__hinweise"><small>' . nb_e($z['hinweis']) . '</small></div>' : '')
+        . nb_karte_hinweis((string) ($z['hinweis'] ?? ''))
         . '</div></li>';
 }
 
