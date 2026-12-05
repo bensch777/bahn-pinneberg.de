@@ -215,12 +215,15 @@
 		return el('div', { class: 'zk-hinweis' }, [el('div', { class: 'zk-hinweis__text' }, [el('strong', { class: 'zk-hinweis__titel', text: n > 1 ? 'Hinweise' : 'Hinweis' }), ul])]);
 	}
 
-	/** Restliche Halte ab dem Einstieg; antippen macht den Halt zum Ziel. */
+	/**
+	 * Halte vom Einstieg bis zum Ausstieg; wer weiterfahren will, blendet die Halte danach
+	 * ein (state.weiter) und tippt einen davon an, der wird zum neuen Ziel.
+	 */
 	function halteListe(f, z, r, now) {
 		var ol = el('ol', { class: 'lauf__halte fahrt__halte' });
 		var jetzt = z.lage && (z.lage.nach || z.lage.bei);
 		r.h.forEach(function (h, i) {
-			if (i < r.iv) return;
+			if (i < r.iv || (i > r.iz && !state.weiter)) return;
 			var weg = !bedient(h);
 			var t = i === r.iv ? abMs(h) : anMs(h);
 			var vorbei = !weg && !isNaN(t) && t < now && !(jetzt && jetzt.id === h.id);
@@ -310,7 +313,15 @@
 			if (hinweis) karte.appendChild(hinweisBox(hinweis));
 			if (state.offen) {
 				karte.appendChild(halteListe(f, z, r, now));
-				karte.appendChild(el('p', { class: 'fahrt__notiz', text: 'Halt antippen, um dort auszusteigen.' }));
+				var danach = false;
+				for (var k = r.iz + 1; k < r.h.length; k++) { if (bedient(r.h[k])) { danach = true; break; } }
+				if (state.weiter) {
+					karte.appendChild(el('p', { class: 'fahrt__notiz', text: 'Halt antippen, um dort auszusteigen.' }));
+				} else if (danach) {
+					var weiter = el('button', { type: 'button', class: 'fahrt__weiter', text: 'Woanders aussteigen?' });
+					weiter.addEventListener('click', function () { state.weiter = true; render(); });
+					karte.appendChild(weiter);
+				}
 			}
 		} else {
 			karte.appendChild(el('p', { class: 'zk__lage', text: state.karte ? 'Gerade keine Live-Daten zu diesem Zug.' : 'Live-Daten werden geladen …' }));
@@ -319,8 +330,8 @@
 		// Aktionen als schmale Textknoepfe, damit die Karte nicht hoeher wird als eine Zugkarte
 		var aktionen = el('div', { class: 'fahrt__aktionen' });
 		if (r) {
-			var auf = el('button', { type: 'button', class: 'fahrt__knopf fahrt__knopf--halte', 'aria-expanded': state.offen ? 'true' : 'false', text: state.offen ? 'Halte ausblenden' : 'Alle Halte' });
-			auf.addEventListener('click', function () { state.offen = !state.offen; render(); });
+			var auf = el('button', { type: 'button', class: 'fahrt__knopf fahrt__knopf--halte', 'aria-expanded': state.offen ? 'true' : 'false', text: state.offen ? 'Halte ausblenden' : 'Halte' });
+			auf.addEventListener('click', function () { state.offen = !state.offen; state.weiter = false; render(); });
 			aktionen.appendChild(auf);
 		}
 		if (state.push && state.push.moeglich()) {
@@ -340,6 +351,7 @@
 		f.ziel = { id: id, name: name };
 		schreiben(f);
 		if (f.push) pushMelden(f, true);
+		state.weiter = false;
 		render();
 	}
 
