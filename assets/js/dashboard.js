@@ -1309,30 +1309,23 @@
 	}
 
 	/**
-	 * Im Kopf von "Naechste Zuege" neben der Ueberschrift: Knopf zum Nachladen mit der Uhrzeit
-	 * des Stands. Unter der Liste ging er unter (bei mehreren Karten erst nach dem Scrollen).
+	 * Zwischen Von/Nach-Leiste und erster Karte: wie aktuell die Abfahrten sind, mit Knopf zum
+	 * Nachladen. Unter der Liste ging die Zeile unter (bei mehreren Karten erst nach dem Scrollen).
 	 */
 	function standZeile(section, result) {
-		var ort = section.querySelector('.section__tools') || section;
-		var btn = ort.querySelector('.abf-stand__knopf');
-		if (!result || !result.fetched_at) {
-			if (btn) btn.hidden = true;
-			return;
+		var p = section.querySelector('.abf-stand');
+		if (!p) {
+			p = el('p', { class: 'abf-stand' });
+			var kopf = section.querySelector('.section__head');
+			if (kopf) section.insertBefore(p, kopf.nextSibling);
+			else section.appendChild(p);
 		}
-		if (!btn) {
-			btn = el('button', { type: 'button', class: 'abf-stand__knopf' });
-			btn.addEventListener('click', nachladen);
-			ort.appendChild(btn);
-		}
-		btn.hidden = false;
-		btn.classList.toggle('is-busy', laedtGerade());
-		var uhr = fmtClock(result.fetched_at);
-		btn.title = 'Stand ' + uhr + ' Uhr. Antippen zum Aktualisieren';
-		clear(btn);
-		btn.appendChild(refreshIcon());
-		btn.appendChild(document.createTextNode('Aktualisieren'));
-		btn.appendChild(el('span', { class: 'abf-stand__zeit', text: uhr }));
-		btn.appendChild(el('span', { class: 'visually-hidden', text: ' Uhr' }));
+		clear(p);
+		if (!result || !result.fetched_at) return;
+		p.appendChild(el('span', { text: 'Stand ' + fmtClock(result.fetched_at) + ' Uhr' }));
+		var btn = el('button', { type: 'button', class: 'abf-stand__knopf' + (laedtGerade() ? ' is-busy' : '') }, [refreshIcon(), 'Aktualisieren']);
+		btn.addEventListener('click', nachladen);
+		p.appendChild(btn);
 	}
 
 	var departuresState = { last: null, abruf: 0 };
@@ -3112,7 +3105,7 @@
 		return !!btn && btn.classList.contains('is-busy');
 	}
 
-	/** Der Knopf neben "Naechste Zuege" dreht beim Nachladen mit. */
+	/** Der Knopf ueber der Abfahrtsliste dreht beim Nachladen mit. */
 	function standKnopfBusy(an) {
 		Array.prototype.forEach.call(document.querySelectorAll('.abf-stand__knopf'), function (b) { b.classList.toggle('is-busy', an); });
 	}
