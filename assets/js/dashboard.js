@@ -927,7 +927,7 @@
 			for (i = lauf.length - 1; i >= 1; i--) { if (!lauf[i].ausfall) { h = lauf[i]; break; } }
 		}
 		if (!h || !h.zeit) return null;
-		return { name: h.name || '', zeit: h.zeit, ist: h.ist || null, verspaetung: h.verspaetung || 0, ausfall: !!h.ausfall };
+		return { id: h.id || '', name: h.name || '', zeit: h.zeit, ist: h.ist || null, verspaetung: h.verspaetung || 0, ausfall: !!h.ausfall };
 	}
 
 	/**
@@ -1301,6 +1301,15 @@
 				laufAnhaengen(list, row, d, key);
 			});
 		});
+		// Gerade abgefahrene Zuege mit "Bin drin" oben in jede Tafel (fahrt.js)
+		if (window.nbFahrt && result.direkt !== false) {
+			Array.prototype.forEach.call(boards, function (b) {
+				var ctx = fahrtEnden(b.getAttribute('data-richtung'));
+				var deps = (result.richtungen && result.richtungen[b.getAttribute('data-richtung')]) || [];
+				ctx.zuege = deps.slice(0, 6).map(function (d) { return String(d.zug || ''); });
+				window.nbFahrt.tafel(b.querySelector('.board__list'), ctx);
+			});
+		}
 		standZeile(section, result);
 		alertState.ausfaelle = ausfaelle;
 		alertState.verspaetet = verspaetet;
@@ -1366,7 +1375,43 @@
 			]));
 		});
 		// Hinweise stehen ganz in der Karte, hier nicht noch einmal
-		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, pdBlock(d), pkBlock(d, key)]);
+		return el('li', { class: 'dep-lauf', id: 'lauf-' + slug(laufKey(d, key)) }, [ol, pdBlock(d), pkBlock(d, key), fahrtKnopf(d, key)]);
+	}
+
+	/**
+	 * "Ich bin in diesem Zug" (fahrt.js): nur fuer Nordbahn-Zuege mit Nummer, die fahren.
+	 * Ziel ist der Halt, dessen Ankunft die Karte rechts zeigt (wie ankunft()).
+	 */
+	function fahrtKnopf(d, key) {
+		if (!window.nbFahrt || d.quelle === 'hvv' || !d.zug || d.ausfall || d.bus || !d.lauf || d.lauf.length < 2) return null;
+		var an = ankunft(d, key);
+		var von = d.lauf[0];
+		if (!an || an.ausfall || !an.id || !von.id) return null;
+		return window.nbFahrt.knopf({
+			zug: d.zug, linie: d.linie, start: von.name, ende: d.ziel,
+			von: { id: von.id, name: von.name }, ziel: { id: an.id, name: an.name },
+			ab: d.zeit_plan || d.zeit, an: uhrZuIso(an.zeit, d.zeit_plan || d.zeit)
+		});
+	}
+
+	/** "15:19" am Tag der Abfahrt als ISO-Zeit (nach Mitternacht am Folgetag). */
+	function uhrZuIso(hhmm, abIso) {
+		var ab = Date.parse(abIso);
+		if (isNaN(ab) || !/^\d{2}:\d{2}$/.test(hhmm || '')) return '';
+		var t = ab + (((parseInt(hhmm.slice(0, 2), 10) * 60 + parseInt(hhmm.slice(3), 10)) - minutenBerlin(ab) + 1440) % 1440) * 60000;
+		return new Date(t).toISOString();
+	}
+
+	function minutenBerlin(t) {
+		var s = new Date(t).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+		return parseInt(s.slice(0, 2), 10) % 24 * 60 + parseInt(s.slice(3, 5), 10);
+	}
+
+	/** Start- und Zielbahnhoefe der Tafel einer Richtung, fuer "Bin drin" (fahrt.js). */
+	function fahrtEnden(key) {
+		var o = routeState.o === 'HH' ? ['AH', 'ADF', 'AA'] : [routeState.o];
+		var l = [routeState.l];
+		return key === 'rueck' ? { von: o, ziel: l } : { von: l, ziel: o };
 	}
 
 	/**
@@ -2370,6 +2415,40 @@
 		pushSubscribe().catch(function () { /* beim naechsten Mal */ });
 	}
 
+	/**
+	 * Push fuer "Meine Fahrt" (fahrt.js): fragt bei Bedarf nach der Erlaubnis, abonniert und
+	 * meldet die Fahrt (oder null zum Beenden) an api/subscribe. Rejected mit "verweigert",
+	 * wenn der Browser Benachrichtigungen blockiert.
+	 */
+	function pushFahrt(f) {
+		if (!pushSupported()) return Promise.reject(new Error('kein Push'));
+		if (!f) {
+			return navigator.serviceWorker.getRegistration(root() + 'sw.js').then(function (reg) {
+				return reg ? reg.pushManager.getSubscription() : null;
+			}).then(function (sub) {
+				return sub ? pushPost({ action: 'fahrt', subscription: sub.toJSON(), fahrt: null }) : null;
+			});
+		}
+		var erlaubnis = Notification.permission === 'granted' ? Promise.resolve('granted') : new Promise(function (resolve) {
+			var p = Notification.requestPermission(resolve);
+			if (p && p.then) p.then(resolve);
+		});
+		return erlaubnis.then(function (p) {
+			if (p !== 'granted') throw new Error('verweigert');
+			return navigator.serviceWorker.register(root() + 'sw.js');
+		}).then(function (reg) {
+			return navigator.serviceWorker.ready.then(function () { return reg.pushManager.getSubscription(); }).then(function (sub) {
+				return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey()) });
+			});
+		}).then(function (sub) {
+			return pushPost({ action: 'fahrt', subscription: sub.toJSON(), fahrt: f, heimat: heimatState.id });
+		});
+	}
+
+	function pushFahrtMoeglich() {
+		return pushSupported() && !isIosOhneApp() && 'Notification' in window && Notification.permission !== 'denied';
+	}
+
 	function notifyZeit() {
 		return storage('get', NOTIFY_ZEIT_KEY) === 'immer' ? 'immer' : 'pendel';
 	}
@@ -3063,6 +3142,10 @@
 			setInterval(refreshS3, DEPARTURES_MS);
 			setInterval(refreshSbahn, DEPARTURES_MS);
 			setInterval(function () { if (sbahnState.last) renderSbahn(sbahnState.last); }, 30000);
+		}
+		if (window.nbFahrt && document.getElementById('fahrt')) {
+			window.nbFahrt.beiAenderung(function () { if (departuresState.last) renderDepartures(departuresState.last); });
+			window.nbFahrt.start({ root: urls.root, push: { moeglich: pushFahrtMoeglich, fahrt: pushFahrt } });
 		}
 		initNotify();
 		// Gemerkte Zuege mit dem Fahrplan abgleichen (neue Varianten im Baufahrplan)

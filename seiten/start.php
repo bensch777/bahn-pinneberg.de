@@ -174,6 +174,8 @@ $jsonLd = [
 <?= nb_render_kopf($root, 'lage') ?>
 
 <main class="wrap" id="app">
+	<?php /* Meine Fahrt ("Ich bin in diesem Zug"): fuellt fahrt.js, nur im Browser gespeichert */ ?>
+	<section id="fahrt" class="section fahrt" aria-labelledby="fahrt-h" hidden></section>
 	<div class="page-head">
 		<div>
 			<h1>Aktuelle Lage</h1>
@@ -291,6 +293,7 @@ $jsonLd = [
 <?php if (nordbahn_pendler_an()): ?>
 <script src="<?= $root ?>assets/js/pendler.js?v=<?= $assetVersion ?>" defer></script>
 <?php endif; ?>
+<script src="<?= $root ?>assets/js/fahrt.js?v=<?= $assetVersion ?>" defer></script>
 <script src="<?= $root ?>assets/js/dashboard.js?v=<?= $assetVersion ?>" defer></script>
 </body>
 </html>

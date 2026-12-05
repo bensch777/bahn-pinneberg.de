@@ -8,6 +8,8 @@
  *     "zuege": [gemerkte Zuege, siehe nb_push_clean_zuege] (optional),
  *     "nur": true|false, nur Meldungen zu gemerkten Zuegen (optional) }
  *   { "action": "unsubscribe", "endpoint": "..." }
+ *   { "action": "fahrt", "subscription": ..., "fahrt": {zug, tag, ziel, von} oder null,
+ *     "heimat": "APD" } fuer "Meine Fahrt" (Push zum Zug, in dem man sitzt)
  *
  * Nur von der eigenen Seite (Origin-Pruefung). Gespeichert werden Endpunkt
  * und Schluessel des Abos, Heimatbahnhof, Zeitregel und die gemerkten Zuege.
@@ -57,6 +59,20 @@ if ($action === 'unsubscribe') {
 $sub = nb_push_clean_subscription($in['subscription'] ?? null);
 if ($sub === null) {
     sub_respond(400, ['ok' => false, 'error' => 'Abo unvollstaendig.']);
+}
+if ($action === 'fahrt') {
+    // Meine Fahrt: fahrt null beendet sie, sonst gilt sie fuer heute
+    $fahrt = null;
+    if (($in['fahrt'] ?? null) !== null) {
+        $fahrt = nb_push_clean_fahrt($in['fahrt']);
+        if ($fahrt === null) {
+            sub_respond(400, ['ok' => false, 'error' => 'Fahrt unvollstaendig.']);
+        }
+    }
+    if (nb_push_fahrt($sub, $fahrt, (string) ($in['heimat'] ?? '')) === false) {
+        sub_respond(503, ['ok' => false, 'error' => 'Fahrt konnte nicht gespeichert werden.']);
+    }
+    sub_respond(200, ['ok' => true]);
 }
 $nur = isset($in['nur']) ? !empty($in['nur']) : null;
 $ok = nb_push_subscribe($sub, (string) ($in['heimat'] ?? ''), (string) ($in['zeit'] ?? ''), (string) ($in['alt'] ?? ''), nb_push_clean_zuege($in['zuege'] ?? null), $nur);
