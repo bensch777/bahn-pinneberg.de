@@ -429,9 +429,36 @@
 		return ol;
 	}
 
+	/**
+	 * "Ich bin in diesem Zug" (fahrt.js): Einstieg ist der Halt, an dem der Zug steht oder
+	 * den er zuletzt verlassen hat; Ziel der Heimatbahnhof, wenn der Zug dort noch haelt,
+	 * sonst sein letzter Halt. Danach geht es zur Startseite, dort steht die Fahrt oben.
+	 */
+	function fahrtKnopf(z, l) {
+		if (!window.nbFahrt || l.status === 'ziel') return null;
+		var h = z._halte, b = z._bedient;
+		var einstieg = l.status === 'unterwegs' ? l.von : l.bei;
+		var iv = h.indexOf(einstieg);
+		if (iv < 0) return null;
+		var hb = heimat(), ziel = null;
+		for (var i = iv + 1; i < h.length; i++) { if (h[i].id === hb && h[i].faehrt && !h[i].ausfall) { ziel = h[i]; break; } }
+		if (!ziel) ziel = h[b[b.length - 1]];
+		if (!ziel || h.indexOf(ziel) <= iv) return null;
+		var wurzel = document.body.getAttribute('data-root') || '../';
+		var iso = function (t) { return t ? new Date(t).toISOString() : ''; };
+		return window.nbFahrt.knopf({
+			zug: z.zug, linie: z.linie, start: z.von, ende: z.nach,
+			von: { id: einstieg.id, name: einstieg.name }, ziel: { id: ziel.id, name: ziel.name },
+			ab: iso(einstieg.planAb || einstieg.planAn), an: iso(ziel.planAn || ziel.planAb),
+			weiter: wurzel + '#fahrt'
+		});
+	}
+
 	function panelBauen(z, l) {
 		var panel = el('div', { class: 'zugliste__auf', id: 'zug-' + z.zug }, [verlaufHtml(z, l)]);
 		panel.appendChild(el('p', { class: 'zugliste__fuss', text: 'Zug ' + z.zug + (z.wagen ? ' · ' + z.wagen + ' Wagen' : '') }));
+		var drin = fahrtKnopf(z, l);
+		if (drin) panel.appendChild(drin);
 		return panel;
 	}
 

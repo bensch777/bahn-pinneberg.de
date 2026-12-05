@@ -29,6 +29,7 @@ const NB_PUSH_SEEN_KEEP  = 3 * 86400; // Sekunden, die gemeldete Ereignisse geme
 const NB_PUSH_ZUG_FENSTER = 90 * 60;  // nur Ausfaelle in den naechsten 90 Minuten melden
 const NB_PUSH_MAX_ZUEGE  = 8;         // gemerkte Zuege je Abo
 const NB_PUSH_MEIN_FENSTER = 60 * 60; // gemerkte Zuege ab einer Stunde vor der Abfahrt beobachten
+const NB_PUSH_FAHRT_GLEICH = 4 * 60; // so kurz vor der Ankunft kommt "Gleich in ..." (Lauf alle 2 Min.)
 const NB_PUSH_MEIN_STUFEN = [5, 10, 15, 20, 30, 45, 60]; // Verspaetungen (Min.), ab denen (erneut) gemeldet wird
 
 /** VAPID-Konfiguration aus config.php, oder null wenn Web Push nicht eingerichtet ist. */
@@ -230,9 +231,88 @@ function nb_push_subscribe(array $sub, $heimat, $zeit, $alt = '', ?array $zuege 
             'zeit'     => $zeit ?? ($vorher['zeit'] ?? 'pendel'),
             'zuege'    => $zuege ?? ($vorher['zuege'] ?? []),
             'nur'      => $nur !== null ? (bool) $nur : !empty($vorher['nur']),
+            'fahrt'    => $vorher['fahrt'] ?? null,
             'seit'     => $vorher['seit'] ?? gmdate('Y-m-d\TH:i:s\Z'),
             'stand'    => gmdate('Y-m-d\TH:i:s\Z'),
         ];
+
+        return true;
+    });
+}
+
+/**
+ * Prueft "Meine Fahrt" aus dem Browser: Zugnummer, Tag (heute, deutsche Zeit), Ziel- und
+ * Einstiegsbahnhof als Kuerzel. Null, wenn etwas nicht passt.
+ */
+function nb_push_clean_fahrt($raw, $now = null)
+{
+    if (!is_array($raw)) {
+        return null;
+    }
+    $zug = is_scalar($raw['zug'] ?? null) ? (string) $raw['zug'] : '';
+    $tag = is_scalar($raw['tag'] ?? null) ? (string) $raw['tag'] : '';
+    $ziel = is_scalar($raw['ziel'] ?? null) ? (string) $raw['ziel'] : '';
+    $von = is_scalar($raw['von'] ?? null) ? (string) $raw['von'] : '';
+    if (!preg_match('/^\d{1,6}$/', $zug) || !preg_match('/^[A-Z]{1,5}$/', $ziel) || ($von !== '' && !preg_match('/^[A-Z]{1,5}$/', $von))) {
+        return null;
+    }
+    if ($tag !== nb_push_tag($now ?? time())) {
+        return null;
+    }
+
+    return ['zug' => $zug, 'tag' => $tag, 'ziel' => $ziel, 'von' => $von];
+}
+
+/** Datum in deutscher Zeit, Y-m-d. */
+function nb_push_tag($ts)
+{
+    return (new DateTime('@' . (int) $ts))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+}
+
+/** Schluessel einer Fahrt: alle Abos mit derselben Fahrt bekommen dieselben Meldungen. */
+function nb_push_fahrt_key(array $f)
+{
+    return $f['tag'] . ':' . $f['zug'] . ':' . ($f['von'] ?? '') . ':' . $f['ziel'];
+}
+
+/**
+ * Setzt oder loescht "Meine Fahrt" an einem Abo. Gibt es fuer den Browser noch kein Abo,
+ * entsteht eines nur fuer die Fahrt (nur_fahrt): es bekommt keine anderen Meldungen und
+ * verschwindet wieder, wenn die Fahrt vorbei ist.
+ */
+function nb_push_fahrt(array $sub, ?array $fahrt, $heimat = '')
+{
+    return nb_push_with_subs(function (array &$subs) use ($sub, $fahrt, $heimat) {
+        $id = nb_push_sub_id($sub['endpoint']);
+        $vorher = $subs[$id] ?? null;
+        if ($fahrt === null) {
+            if ($vorher !== null) {
+                if (!empty($vorher['nur_fahrt'])) {
+                    unset($subs[$id]);
+                } else {
+                    $subs[$id]['fahrt'] = null;
+                }
+            }
+
+            return true;
+        }
+        if ($vorher === null && count($subs) >= NB_PUSH_MAX_SUBS) {
+            return false;
+        }
+        $neu = $vorher ?? [
+            'heimat'    => isset(NORDBAHN_BAHNHOEFE[$heimat]) ? $heimat : NORDBAHN_HEIMAT_DEFAULT,
+            'zeit'      => 'pendel',
+            'zuege'     => [],
+            'nur'       => true,
+            'nur_fahrt' => true,
+            'seit'      => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
+        $neu['endpoint'] = $sub['endpoint'];
+        $neu['p256dh'] = $sub['p256dh'];
+        $neu['auth'] = $sub['auth'];
+        $neu['fahrt'] = $fahrt;
+        $neu['stand'] = gmdate('Y-m-d\TH:i:s\Z');
+        $subs[$id] = $neu;
 
         return true;
     });
@@ -573,6 +653,102 @@ function nb_push_events_meine($result, array $zuege, array $state, $now)
 }
 
 /**
+ * Meldungen zu "Meine Fahrt" aus dem Stand der Live-Karte (api/karte): Ankunft am Ziel
+ * verspaetet sich (ab 5 Minuten, erneut bei 10, 15, 20, 30, 45, 60), der Zug haelt nicht
+ * am Ziel, und kurz vor der Ankunft "Gleich in ...". Je Ereignis eine feste ID, damit
+ * nichts doppelt kommt; der Tag je Fahrt, damit die neue Meldung die alte ersetzt.
+ */
+function nb_push_events_fahrt($karte, array $f, $now)
+{
+    $zug = null;
+    foreach (is_array($karte['zuege'] ?? null) ? $karte['zuege'] : [] as $z) {
+        if (is_array($z) && (string) ($z['zug'] ?? '') === $f['zug']) {
+            $zug = $z;
+            break;
+        }
+    }
+    if ($zug === null || !is_array($zug['halte'] ?? null)) {
+        return [];
+    }
+    $halte = array_values($zug['halte']);
+    $bedient = function ($h) {
+        return ($h['bedient'] ?? true) !== false && empty($h['ausfall']);
+    };
+    $iv = 0;
+    foreach ($halte as $i => $h) {
+        if ($f['von'] !== '' && ($h['id'] ?? '') === $f['von']) {
+            $iv = $i;
+            break;
+        }
+    }
+    $iz = null;
+    for ($i = $iv + 1; $i < count($halte); $i++) {
+        if (($halte[$i]['id'] ?? '') === $f['ziel']) {
+            $iz = $i;
+            break;
+        }
+    }
+    $key = nb_push_fahrt_key($f);
+    $linie = trim((string) ($zug['linie'] ?? ''));
+    $nach = (string) ($zug['nach'] ?? '');
+    $basis = ['url' => './#fahrt', 'tag' => 'fahrt-' . $f['zug'], 'fahrt' => $key];
+    $events = [];
+
+    if ($iz === null || !$bedient($halte[$iz])) {
+        $zielName = $iz !== null ? (string) $halte[$iz]['name'] : $f['ziel'];
+        $ende = null;
+        for ($i = count($halte) - 1; $i > $iv; $i--) {
+            if ($bedient($halte[$i])) {
+                $ende = $halte[$i];
+                break;
+            }
+        }
+        $body = 'Dein Zug ' . $linie . ' nach ' . $nach . ' hält heute nicht in ' . $zielName . '.';
+        if ($ende !== null) {
+            $body .= ' Er endet in ' . $ende['name'] . ' (an ' . nb_push_uhr(strtotime((string) ($ende['an_ist'] ?? $ende['an'] ?? ''))) . ').';
+        }
+        $hinweis = trim((string) ($zug['hinweis'] ?? ''));
+        if ($hinweis !== '') {
+            $body .= ' ' . $hinweis;
+        }
+        $events[] = $basis + ['id' => 'fahrt:' . $key . ':weg', 'title' => $linie . ': Halt ' . $zielName . ' entfällt', 'body' => $body];
+
+        return $events;
+    }
+
+    $ziel = $halte[$iz];
+    $plan = strtotime((string) ($ziel['an'] ?? $ziel['ab'] ?? ''));
+    $ist = strtotime((string) ($ziel['an_ist'] ?? $ziel['ab_ist'] ?? $ziel['an'] ?? ''));
+    if (!$plan || !$ist || $now >= $ist) {
+        return [];
+    }
+    $min = (int) round(($ist - $plan) / 60);
+    $stufe = 0;
+    foreach (NB_PUSH_MEIN_STUFEN as $s) {
+        if ($min >= $s) {
+            $stufe = $s;
+        }
+    }
+    $gleis = trim((string) ($ziel['gleis'] ?? ''));
+    if ($stufe > 0) {
+        $events[] = $basis + [
+            'id'    => 'fahrt:' . $key . ':spaet:' . $stufe,
+            'title' => $linie . ' nach ' . $nach . ': +' . $min . ' Min',
+            'body'  => 'Ankunft ' . $ziel['name'] . ' jetzt ' . nb_push_uhr($ist) . ' statt ' . nb_push_uhr($plan) . '.',
+        ];
+    }
+    if ($ist - $now <= NB_PUSH_FAHRT_GLEICH) {
+        $events[] = $basis + [
+            'id'    => 'fahrt:' . $key . ':gleich',
+            'title' => 'Gleich in ' . $ziel['name'],
+            'body'  => 'Ankunft ' . nb_push_uhr($ist) . ($gleis !== '' ? ', Gleis ' . $gleis : '') . '. Zeit zum Aussteigen.',
+        ];
+    }
+
+    return $events;
+}
+
+/**
  * Ein Durchlauf: Ereignisse bestimmen, an passende Abos schicken, Zustand
  * fortschreiben. $abfahrten liefert je Heimat-ID die Abfahrten-Antwort
  * (Standard: abf_cached), $sender verschickt (Standard: wp_send).
@@ -584,7 +760,7 @@ function nb_push_run(array $alt, array $neu, $now = null, callable $abfahrten = 
 }
 
 /** Wie nb_push_run, mit uebergebener VAPID-Konfiguration (Tests). */
-function nb_push_run_mit(array $alt, array $neu, $now, ?callable $abfahrten, ?callable $sender, $vapid)
+function nb_push_run_mit(array $alt, array $neu, $now, ?callable $abfahrten, ?callable $sender, $vapid, ?callable $karte = null)
 {
     $now = $now ?? time();
     $subs = nordbahn_read_json(NB_PUSH_SUBS_FILE);
@@ -646,6 +822,64 @@ function nb_push_run_mit(array $alt, array $neu, $now, ?callable $abfahrten, ?ca
         }
     }
 
+    // Meine Fahrt: nur heutige Fahrten; abgelaufene raeumt der Lauf ab (Abos nur fuer die
+    // Fahrt ganz). Die Live-Karte wird nur gelesen, wenn jemand gerade eine Fahrt hat.
+    $heute = nb_push_tag($now);
+    $fahrten = [];
+    $fahrtAlt = [];
+    foreach ($subs as $id => $sub) {
+        $f = is_array($sub['fahrt'] ?? null) ? $sub['fahrt'] : null;
+        if ($f === null) {
+            continue;
+        }
+        if (($f['tag'] ?? '') !== $heute || !isset($f['zug'], $f['ziel'])) {
+            $fahrtAlt[$id] = true;
+            continue;
+        }
+        $f += ['von' => ''];
+        $fahrten[nb_push_fahrt_key($f)] = $f;
+    }
+    if ($fahrten) {
+        $karte = $karte ?? function () {
+            if (!defined('NORDBAHN_ABF_LIB')) {
+                define('NORDBAHN_ABF_LIB', true);
+            }
+            if (!defined('NORDBAHN_KARTE_LIB')) {
+                define('NORDBAHN_KARTE_LIB', true);
+            }
+            require_once __DIR__ . '/../api/karte.php';
+
+            return ka_cached();
+        };
+        $stand = $karte();
+        foreach ($fahrten as $f) {
+            foreach (nb_push_events_fahrt($stand, $f, $now) as $ev) {
+                $events[] = $ev;
+            }
+        }
+    }
+    if ($fahrtAlt) {
+        nb_push_with_subs(function (array &$alle) use ($fahrtAlt) {
+            foreach (array_keys($fahrtAlt) as $id) {
+                if (!isset($alle[$id])) {
+                    continue;
+                }
+                if (!empty($alle[$id]['nur_fahrt'])) {
+                    unset($alle[$id]);
+                } else {
+                    $alle[$id]['fahrt'] = null;
+                }
+            }
+
+            return true;
+        });
+        foreach (array_keys($fahrtAlt) as $id) {
+            if (!empty($subs[$id]['nur_fahrt'])) {
+                unset($subs[$id]);
+            }
+        }
+    }
+
     $events = array_values(array_filter($events, function ($ev) use ($state) {
         return empty($state['sent'][$ev['id']]);
     }));
@@ -669,7 +903,13 @@ function nb_push_run_mit(array $alt, array $neu, $now, ?callable $abfahrten, ?ca
             if (isset($tot[$id])) {
                 continue;
             }
-            if (isset($ev['mein'])) {
+            if (isset($ev['fahrt'])) {
+                // Meine Fahrt: nur wer genau diese Fahrt hat, ohne Zeitregel
+                $f = is_array($sub['fahrt'] ?? null) ? $sub['fahrt'] + ['von' => ''] : null;
+                if ($f === null || !isset($f['tag'], $f['zug'], $f['ziel']) || nb_push_fahrt_key($f) !== $ev['fahrt']) {
+                    continue;
+                }
+            } elseif (isset($ev['mein'])) {
                 // Gemerkter Zug: nur wer ihn gemerkt hat, an seinen Wochentagen, ohne Zeitregel
                 if (!in_array($ev['wochentag'], $subZuege[$id][$ev['mein']] ?? [], true)) {
                     continue;

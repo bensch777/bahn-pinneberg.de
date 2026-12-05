@@ -464,3 +464,125 @@ function test_push_meine_zuege_varianten()
     $ev = nb_push_events_meine($res, [nb_push_zug_key($z) => $z], ['sent' => []], $now);
     t_eq('RB 71 um 08:17 fällt aus', $ev[0]['title'] ?? null, 'Variante ueber ihre Nummer gefunden');
 }
+
+/** Ein Zug im Format von api/karte, Zeiten relativ zu $basis (Minuten: [id, name, plan, ist, ausfall]). */
+function t_fahrt_karte($basis, array $halte)
+{
+    $iso = function ($min) use ($basis) {
+        return $min === null ? null : date('c', $basis + $min * 60);
+    };
+    $out = [];
+    foreach ($halte as [$id, $name, $plan, $ist, $ausfall]) {
+        $out[] = ['id' => $id, 'name' => $name, 'an' => $iso($plan), 'ab' => $iso($plan), 'an_ist' => $iso($ist), 'ab_ist' => $iso($ist), 'ausfall' => $ausfall, 'bedient' => !$ausfall, 'gleis' => '1'];
+    }
+
+    return ['ok' => true, 'zuege' => [['zug' => '75528', 'linie' => 'RB61', 'von' => 'Hamburg Hbf', 'nach' => 'Itzehoe', 'hinweis' => '', 'halte' => $out]]];
+}
+
+function test_push_fahrt_pruefen()
+{
+    $now = (new DateTime('2026-10-15 15:00', new DateTimeZone('Europe/Berlin')))->getTimestamp();
+    $ok = nb_push_clean_fahrt(['zug' => '75528', 'tag' => '2026-10-15', 'ziel' => 'APD', 'von' => 'AH'], $now);
+    t_eq(['zug' => '75528', 'tag' => '2026-10-15', 'ziel' => 'APD', 'von' => 'AH'], $ok, 'gueltige Fahrt');
+    t_eq(null, nb_push_clean_fahrt(['zug' => '75528', 'tag' => '2026-10-14', 'ziel' => 'APD'], $now), 'nur heute');
+    t_eq(null, nb_push_clean_fahrt(['zug' => 'x1', 'tag' => '2026-10-15', 'ziel' => 'APD'], $now), 'Zugnummer nur Ziffern');
+    t_eq(null, nb_push_clean_fahrt(['zug' => '1', 'tag' => '2026-10-15', 'ziel' => 'apd<'], $now), 'Bahnhof nur Kuerzel');
+    t_eq(null, nb_push_clean_fahrt('75528', $now), 'kein Objekt');
+}
+
+function test_push_fahrt_ereignisse()
+{
+    $tz = new DateTimeZone('Europe/Berlin');
+    $basis = (new DateTime('2026-10-15 14:56', $tz))->getTimestamp();
+    $f = ['zug' => '75528', 'tag' => '2026-10-15', 'ziel' => 'APD', 'von' => 'AH'];
+    $halte = [['AH', 'Hamburg Hbf', 0, 3, false], ['AP', 'Pinneberg', 19, 22, false], ['APD', 'Prisdorf', 23, 26, false], ['AIZ', 'Itzehoe', 59, 62, false]];
+
+    // 3 Minuten spaet: noch nichts; 12 Minuten vor der Ankunft auch kein "Gleich"
+    t_eq([], nb_push_events_fahrt(t_fahrt_karte($basis, $halte), $f, $basis + 14 * 60), 'unter 5 Min nichts');
+
+    $spaet = $halte;
+    $spaet[2][3] = 34; // 11 Min spaet in Prisdorf
+    $ev = nb_push_events_fahrt(t_fahrt_karte($basis, $spaet), $f, $basis + 14 * 60);
+    t_eq(1, count($ev), 'eine Verspaetungsmeldung');
+    t_eq('fahrt:2026-10-15:75528:AH:APD:spaet:10', $ev[0]['id'], 'Stufe 10');
+    t_eq('RB61 nach Itzehoe: +11 Min', $ev[0]['title'], 'Titel');
+    t_eq('Ankunft Prisdorf jetzt 15:30 statt 15:19.', $ev[0]['body'], 'Text mit Ist und Plan');
+    t_eq('fahrt-75528', $ev[0]['tag'], 'neue Meldung ersetzt die alte');
+
+    $ev = nb_push_events_fahrt(t_fahrt_karte($basis, $halte), $f, $basis + 23 * 60);
+    t_eq(['fahrt:2026-10-15:75528:AH:APD:gleich'], array_column($ev, 'id'), 'drei Minuten vor der Ankunft: gleich da');
+    t_eq('Gleich in Prisdorf', $ev[0]['title'], 'Titel gleich');
+    t_eq([], nb_push_events_fahrt(t_fahrt_karte($basis, $halte), $f, $basis + 27 * 60), 'nach der Ankunft nichts mehr');
+
+    $weg = $halte;
+    $weg[2][4] = true;
+    $weg[3][4] = true;
+    $ev = nb_push_events_fahrt(t_fahrt_karte($basis, $weg), $f, $basis + 10 * 60);
+    t_eq('RB61: Halt Prisdorf entfällt', $ev[0]['title'], 'Ziel faellt aus');
+    t_contains('Er endet in Pinneberg (an 15:18)', $ev[0]['body'], 'wo der Zug endet');
+
+    t_eq([], nb_push_events_fahrt(['zuege' => []], $f, $basis), 'Zug nicht auf der Karte');
+}
+
+function test_push_fahrt_abo_und_lauf()
+{
+    @unlink(NB_PUSH_SUBS_FILE);
+    @unlink(NB_PUSH_STATE_FILE);
+    $key = wp_new_keypair();
+    openssl_pkey_export($key, $pem);
+    $vapid = ['private_pem' => $pem, 'public' => wp_vapid_public_from_private($pem), 'subject' => 'mailto:test@example.org'];
+    $sub = function ($endpoint) use ($key) {
+        return ['endpoint' => $endpoint, 'p256dh' => wp_b64url_encode(wp_raw_public_key($key)), 'auth' => wp_b64url_encode(random_bytes(16))];
+    };
+    $tz = new DateTimeZone('Europe/Berlin');
+    $basis = (new DateTime('2026-10-15 14:56', $tz))->getTimestamp();
+    $f = ['zug' => '75528', 'tag' => '2026-10-15', 'ziel' => 'APD', 'von' => 'AH'];
+
+    // Ohne Abo entsteht eines nur fuer die Fahrt; ein bestehendes behaelt seine Einstellungen
+    nb_push_fahrt($sub('https://push.example/neu'), $f, 'APD');
+    nb_push_subscribe($sub('https://push.example/alt'), 'APD', 'immer', '', [], false);
+    nb_push_fahrt($sub('https://push.example/alt'), $f);
+    nb_push_subscribe($sub('https://push.example/fremd'), 'APD', 'immer', '', [], false);
+    $subs = nordbahn_read_json(NB_PUSH_SUBS_FILE);
+    t_eq(true, $subs[nb_push_sub_id('https://push.example/neu')]['nur_fahrt'], 'neues Abo nur fuer die Fahrt');
+    t_eq(true, $subs[nb_push_sub_id('https://push.example/neu')]['nur'], 'und ohne andere Meldungen');
+    t_eq('immer', $subs[nb_push_sub_id('https://push.example/alt')]['zeit'], 'altes Abo behaelt die Zeitregel');
+    t_eq($f, $subs[nb_push_sub_id('https://push.example/alt')]['fahrt'], 'Fahrt am alten Abo');
+    nb_push_subscribe($sub('https://push.example/alt'), 'APD', 'immer');
+    t_eq($f, nordbahn_read_json(NB_PUSH_SUBS_FILE)[nb_push_sub_id('https://push.example/alt')]['fahrt'], 'Erneuern laesst die Fahrt stehen');
+
+    $halte = [['AH', 'Hamburg Hbf', 0, 3, false], ['APD', 'Prisdorf', 23, 30, false], ['AIZ', 'Itzehoe', 59, 66, false]];
+    $karteGelesen = 0;
+    $karte = function () use (&$karteGelesen, $basis, $halte) {
+        $karteGelesen++;
+
+        return t_fahrt_karte($basis, $halte);
+    };
+    $log = [];
+    $sender = function ($s, $payload) use (&$log) {
+        $log[] = $s['endpoint'] . ' ' . json_decode($payload, true)['title'];
+
+        return ['status' => 201];
+    };
+    $abf = function () { return t_meine_result(); };
+    nb_push_run_mit([], [], $basis + 10 * 60, $abf, $sender, $vapid, $karte);
+    sort($log);
+    t_eq(['https://push.example/alt RB61 nach Itzehoe: +7 Min', 'https://push.example/neu RB61 nach Itzehoe: +7 Min'], $log, 'nur Abos mit der Fahrt');
+    t_eq(1, $karteGelesen, 'Karte einmal gelesen');
+
+    // Fahrt beenden: das Abo nur fuer die Fahrt verschwindet, das alte bleibt ohne Fahrt
+    nb_push_fahrt($sub('https://push.example/neu'), null);
+    nb_push_fahrt($sub('https://push.example/alt'), null);
+    $subs = nordbahn_read_json(NB_PUSH_SUBS_FILE);
+    t_eq(false, isset($subs[nb_push_sub_id('https://push.example/neu')]), 'Abo nur fuer die Fahrt weg');
+    t_eq(null, $subs[nb_push_sub_id('https://push.example/alt')]['fahrt'], 'altes Abo ohne Fahrt');
+
+    // Am naechsten Tag raeumt der Lauf alte Fahrten ab, ohne die Karte zu lesen
+    nb_push_fahrt($sub('https://push.example/neu'), $f, 'APD');
+    $karteGelesen = 0;
+    nb_push_run_mit([], [], $basis + 86400, $abf, $sender, $vapid, $karte);
+    t_eq(0, $karteGelesen, 'ohne heutige Fahrt keine Karte');
+    t_eq(false, isset(nordbahn_read_json(NB_PUSH_SUBS_FILE)[nb_push_sub_id('https://push.example/neu')]), 'gestrige Fahrt abgeraeumt');
+    @unlink(NB_PUSH_SUBS_FILE);
+    @unlink(NB_PUSH_STATE_FILE);
+}

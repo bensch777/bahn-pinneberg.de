@@ -215,7 +215,7 @@ function nb_karte_liste(array $zuege)
 <script type="application/ld+json"><?= json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php require __DIR__ . '/../inc/analytics.php'; ?>
 </head>
-<body>
+<body data-root="<?= $root ?>">
 
 <?= nb_render_kopf($root, 'karte') ?>
 
@@ -251,6 +251,7 @@ function nb_karte_liste(array $zuege)
 <script id="karte-strecke" type="application/json"><?= $streckeJson ?></script>
 <script id="karte-stand" type="application/json"><?= $standJson ?></script>
 <script src="<?= $root ?>assets/vendor/leaflet/leaflet.js?v=<?= $leafletVersion ?>" defer></script>
+<script src="<?= $root ?>assets/js/fahrt.js?v=<?= $assetVersion ?>" defer></script>
 <script src="<?= $root ?>assets/js/karte.js?v=<?= $assetVersion ?>" defer></script>
 </body>
 </html>

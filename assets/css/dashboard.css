@@ -1490,3 +1490,51 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 	.heimat__select, .chip__select { font-size: 16px; }
 }
 
+
+/* Meine Fahrt ("Ich bin in diesem Zug", fahrt.js): Karte ganz oben auf der Startseite,
+   Ankunft am Ziel gross, darunter Fortschritt, Lage und auf Wunsch die restlichen Halte */
+.fahrt { margin: 18px 0 0; scroll-margin-top: 80px; }
+.fahrt[hidden] { display: none; }
+.fahrt + .page-head { padding-top: 22px; }
+.fahrt__kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.fahrt__titel { margin: 0; font-size: 22px; }
+.fahrt__raus { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--series); cursor: pointer; }
+.fahrt__karte { padding: 14px 16px 12px; border: 2px solid var(--series); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.fahrt__route { flex-wrap: nowrap; min-width: 0; }
+.fahrt__route > span { white-space: nowrap; }
+.fahrt__route .dep__ziel { overflow: hidden; text-overflow: ellipsis; }
+.fahrt__an { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.fahrt__an-ort { min-width: 0; }
+.fahrt__an-ort small { display: block; font-size: 13px; color: var(--muted); }
+.fahrt__an-ort b { display: block; font-size: 17px; font-weight: 600; color: var(--ink); }
+.fahrt__an-zeit { font-size: 34px; font-weight: 700; line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fahrt__an-zeit .zk__plan { margin-right: 4px; font-size: 15px; }
+.fahrt__strecke { margin-top: 12px; }
+.fahrt__ende { font-size: 15px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.fahrt .zk__lage { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+.fahrt__halte { margin: 12px 0 0; }
+.fahrt__halt-knopf { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted color-mix(in srgb, var(--muted) 60%, transparent); text-underline-offset: 3px; }
+.fahrt__ausstieg { display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: var(--series); color: #fff; font-size: 11.5px; font-weight: 700; vertical-align: 1px; }
+.fahrt__notiz { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.fahrt__aktionen { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fahrt__knopf { flex: 1; padding: 10px 8px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fahrt__knopf--push { background: color-mix(in srgb, var(--series) 14%, transparent); color: var(--series); }
+.fahrt__knopf--push[aria-pressed="true"] { background: var(--series); color: #fff; }
+.fahrt__knopf:disabled { opacity: 0.6; cursor: default; }
+.fahrt__fehler { margin: 8px 0 0; font-size: 13px; color: var(--critical-text); }
+.fahrt__fehler[hidden] { display: none; }
+.fahrt__raus:focus-visible, .fahrt__knopf:focus-visible, .fahrt__halt-knopf:focus-visible, .fahrt-drin:focus-visible, .fahrt-ab__knopf:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+/* Knopf in der aufgeklappten Fahrt (Startseite und Live-Karte) */
+.fahrt-drin { display: block; width: 100%; margin: 12px 0 2px; padding: 12px; border: 0; border-radius: 12px; background: var(--series); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.fahrt-drin--an { background: color-mix(in srgb, var(--series) 14%, transparent); color: var(--series); }
+/* Gerade abgefahren: gestrichelte Zeile oben in der Tafel mit "Bin drin" */
+.fahrt-ab { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed var(--axis); border-radius: 14px; background: var(--surface); }
+.fahrt-ab__text { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.fahrt-ab__text b { display: block; color: var(--ink); font-weight: 600; }
+.fahrt-ab__text small { display: block; font-size: 12.5px; color: var(--muted); }
+.fahrt-ab__knopf { flex: none; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--series); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+@media (max-width: 380px) {
+	.fahrt__an-zeit { font-size: 28px; }
+}
+.fahrt__halte .lauf__name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.fahrt__halte .fahrt__ausstieg { margin-left: 0; }
