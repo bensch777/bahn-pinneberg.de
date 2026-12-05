@@ -269,38 +269,40 @@
 		raus.addEventListener('click', beenden);
 		box.appendChild(el('div', { class: 'fahrt__kopf' }, [el('h2', { class: 'fahrt__titel', id: 'fahrt-h', text: 'Meine Fahrt' }), raus]));
 
+		// Aufbau wie eine Zugkarte der Tafel: Kopf, Abfahrt links, Ankunft rechts, Lage darunter
 		var karte = el('div', { class: 'fahrt__karte' });
 		var kopf = el('div', { class: 'zk__kopf' }, [linieTag(f.linie), el('span', { class: 'zk__route fahrt__route' }, [
 			el('span', { text: (z && z.von) || f.start }), el('span', { class: 'dep__pfeil', 'aria-hidden': 'true', text: '→' }), el('span', { class: 'dep__ziel', text: (z && z.nach) || f.ende })
 		])]);
-		if (r && r.verspaetung >= 3) kopf.appendChild(el('span', { class: 'zk__pille zk__pille--rot', text: '+' + r.verspaetung + ' Min' }));
+		if (r && r.verspaetung >= 3 && !r.angekommen) kopf.appendChild(el('span', { class: 'zk__pille zk__pille--rot', text: '+' + r.verspaetung + ' Min' }));
 		else if (r && r.angekommen) kopf.appendChild(el('span', { class: 'zk__pille', text: 'angekommen' }));
+		else if (r) kopf.appendChild(el('span', { class: 'zk__pille zk__pille--bald', text: r.ist - now < 60000 ? 'gleich da' : 'noch ' + minutenText(r.ist, now).replace(/^in /, '') }));
 		karte.appendChild(kopf);
 
 		var plan = r ? r.plan : ms(f.an);
 		var ist = r ? r.ist : NaN;
 		var spaet = r && r.verspaetung >= 3;
 		var zielName = r ? r.ziel.name : f.ziel.name;
-		var gleis = r && r.ziel.gleis ? 'Gl. ' + r.ziel.gleis : '';
-		var wann = r ? (r.angekommen ? 'angekommen' : minutenText(r.ist, now)) : (isNaN(plan) ? '' : 'planmäßig');
-		karte.appendChild(el('div', { class: 'fahrt__an' }, [
-			el('div', { class: 'fahrt__an-ort' }, [el('small', { text: 'Ankunft' }), el('b', { text: zielName + (gleis ? ' · ' + gleis : '') }), el('small', { text: wann })]),
-			el('div', { class: 'fahrt__an-zeit' + (spaet ? ' fahrt__an-zeit--spaet' : '') }, isNaN(plan) ? ['–'] : zeitTeile(plan, ist, spaet))
+		var einstieg = r ? r.h[r.iv] : null;
+		var abPlan = einstieg ? ms(einstieg.ab || einstieg.an) : ms(f.ab);
+		var abIst = einstieg ? ms(einstieg.ab_ist || einstieg.an_ist) : NaN;
+		var abSpaet = !isNaN(abIst) && !isNaN(abPlan) && Math.round((abIst - abPlan) / 60000) >= 3;
+		var strecke = el('div', { class: 'zk__strecke zk__strecke--live', 'aria-hidden': 'true' }, [
+			el('span', { class: 'zk__punkt' }), el('span', { class: 'zk__strich' }), el('span', { class: 'zk__punkt zk__punkt--ziel' }),
+			r && r.anteil > 0 && !r.angekommen ? el('span', { class: 'zk__zug' }, [el('img', { class: 'zk__zug-bild', src: state.root + 'assets/img/zug.png', alt: '', width: '20', height: '20' })]) : null
+		]);
+		// CSP: kein style-Attribut, die Variable ueber CSSOM
+		strecke.style.setProperty('--anteil', String(r ? (r.angekommen ? 1 : r.anteil) : 0));
+		var gleis = r && r.ziel.gleis ? ' · Gl. ' + r.ziel.gleis : '';
+		karte.appendChild(el('div', { class: 'zk__fahrt' }, [
+			el('div', { class: 'zk__zeit' }, isNaN(abPlan) ? ['–'] : zeitTeile(abPlan, abIst, abSpaet)),
+			strecke,
+			el('div', { class: 'zk__zeit zk__an' }, isNaN(plan) ? ['–'] : zeitTeile(plan, ist, spaet)),
+			el('div', { class: 'zk__info zk__info--ab', text: 'ab ' + kurz(einstieg ? einstieg.name : (f.von ? f.von.name : '')) }),
+			el('div', { class: 'zk__info zk__an', text: 'an ' + kurz(zielName) + gleis })
 		]));
 
 		if (r) {
-			var strecke = el('div', { class: 'zk__strecke zk__strecke--live', 'aria-hidden': 'true' }, [
-				el('span', { class: 'zk__punkt' }), el('span', { class: 'zk__strich' }), el('span', { class: 'zk__punkt zk__punkt--ziel' }),
-				r.anteil > 0 && !r.angekommen ? el('span', { class: 'zk__zug' }, [el('img', { class: 'zk__zug-bild', src: state.root + 'assets/img/zug.png', alt: '', width: '20', height: '20' })]) : null
-			]);
-			// CSP: kein style-Attribut, die Variable ueber CSSOM
-			strecke.style.setProperty('--anteil', String(r.angekommen ? 1 : r.anteil));
-			var einstieg = r.h[r.iv];
-			karte.appendChild(el('div', { class: 'zk__fahrt fahrt__strecke' }, [
-				el('div', { class: 'fahrt__ende', text: kurz(einstieg.name) + ' ' + uhr(einstieg.ab_ist || einstieg.ab) }),
-				strecke,
-				el('div', { class: 'fahrt__ende zk__an', text: kurz(zielName) })
-			]));
 			var lage = lageText(z, r, now);
 			if (lage) karte.appendChild(el('p', { class: 'zk__lage zk__lage--live', text: lage }));
 			var hinweis = String(z.hinweis || '');
@@ -314,9 +316,10 @@
 			karte.appendChild(el('p', { class: 'zk__lage', text: state.karte ? 'Gerade keine Live-Daten zu diesem Zug.' : 'Live-Daten werden geladen …' }));
 		}
 
+		// Aktionen als schmale Textknoepfe, damit die Karte nicht hoeher wird als eine Zugkarte
 		var aktionen = el('div', { class: 'fahrt__aktionen' });
 		if (r) {
-			var auf = el('button', { type: 'button', class: 'fahrt__knopf', 'aria-expanded': state.offen ? 'true' : 'false', text: state.offen ? 'Halte ausblenden' : 'Alle Halte' });
+			var auf = el('button', { type: 'button', class: 'fahrt__knopf fahrt__knopf--halte', 'aria-expanded': state.offen ? 'true' : 'false', text: state.offen ? 'Halte ausblenden' : 'Alle Halte' });
 			auf.addEventListener('click', function () { state.offen = !state.offen; render(); });
 			aktionen.appendChild(auf);
 		}
