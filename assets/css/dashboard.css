@@ -274,7 +274,7 @@ button.freshness:focus-visible { outline: 2px solid var(--series); outline-offse
 .freshness.is-busy .freshness__icon { animation: tool-spin 0.8s linear infinite; }
 @keyframes tool-spin { to { transform: rotate(360deg); } }
 /* Live-Karte: der Hinweis "nicht erreichbar" ist lang und darf auf dem Handy umbrechen */
-/* Startseite: aktualisiert wird unter der Liste (.abf-stand), oben steht nur noch eine Warnung,
+/* Startseite: aktualisiert wird neben "Naechste Zuege" (.abf-stand__knopf), oben steht nur noch eine Warnung,
    wenn die Stoerungsdaten veraltet sind oder noch fehlen */
 #freshness:not(.is-stale):not(.is-empty) { display: none; }
 #karte-freshness { white-space: normal; text-align: left; max-width: 100%; }
@@ -1163,9 +1163,16 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .zk__alt-zeile b { font-weight: 700; color: var(--ink); }
 .zk__alt-zeile s { color: var(--muted); }
 .lauf__hinweis { margin: 8px 0 4px; font-size: 13px; color: var(--ink-2); }
-.abf-stand { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-.abf-stand:empty { display: none; }
-.abf-stand__knopf { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; color: var(--series); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
+/* Knopf "Aktualisieren" mit Stand im Kopf von "Naechste Zuege" (standZeile): auf dem Handy rechts
+   neben der Ueberschrift, auf dem Desktop links neben der Von/Nach-Leiste */
+.abf-stand__knopf {
+	display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; color: var(--series); white-space: nowrap;
+	background: var(--surface); border: 1px solid color-mix(in srgb, var(--series) 35%, transparent); border-radius: 999px; padding: 5px 11px; cursor: pointer;
+}
+.abf-stand__knopf[hidden] { display: none; }
+.abf-stand__knopf:hover { background: color-mix(in srgb, var(--series) 8%, var(--surface)); }
+.abf-stand__knopf:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
+.abf-stand__zeit { color: var(--muted); font-weight: 500; }
 .abf-stand__knopf .freshness__icon { width: 14px; height: 14px; }
 .abf-stand__knopf.is-busy .freshness__icon { animation: tool-spin 0.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .abf-stand__knopf.is-busy .freshness__icon { animation: none; opacity: 0.5; } }
