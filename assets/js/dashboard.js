@@ -1308,16 +1308,21 @@
 		notifyNew(collectEvents(result), 'zug');
 	}
 
-	/** Unter der Liste: wie aktuell die Abfahrten sind, mit Knopf zum Nachladen. */
+	/**
+	 * Zwischen Von/Nach-Leiste und erster Karte: wie aktuell die Abfahrten sind, mit Knopf zum
+	 * Nachladen. Unter der Liste ging die Zeile unter (bei mehreren Karten erst nach dem Scrollen).
+	 */
 	function standZeile(section, result) {
 		var p = section.querySelector('.abf-stand');
 		if (!p) {
 			p = el('p', { class: 'abf-stand' });
-			section.appendChild(p);
+			var kopf = section.querySelector('.section__head');
+			if (kopf) section.insertBefore(p, kopf.nextSibling);
+			else section.appendChild(p);
 		}
 		clear(p);
 		if (!result || !result.fetched_at) return;
-		p.appendChild(document.createTextNode('Stand ' + fmtClock(result.fetched_at) + ' Uhr'));
+		p.appendChild(el('span', { text: 'Stand ' + fmtClock(result.fetched_at) + ' Uhr' }));
 		var btn = el('button', { type: 'button', class: 'abf-stand__knopf' + (laedtGerade() ? ' is-busy' : '') }, [refreshIcon(), 'Aktualisieren']);
 		btn.addEventListener('click', nachladen);
 		p.appendChild(btn);
@@ -3100,7 +3105,7 @@
 		return !!btn && btn.classList.contains('is-busy');
 	}
 
-	/** Der Knopf unter der Abfahrtsliste dreht beim Nachladen mit. */
+	/** Der Knopf ueber der Abfahrtsliste dreht beim Nachladen mit. */
 	function standKnopfBusy(an) {
 		Array.prototype.forEach.call(document.querySelectorAll('.abf-stand__knopf'), function (b) { b.classList.toggle('is-busy', an); });
 	}
