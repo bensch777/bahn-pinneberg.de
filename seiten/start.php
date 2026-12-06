@@ -291,6 +291,7 @@ $jsonLd = [
 <script src="<?= $root ?>assets/js/pendler.js?v=<?= $assetVersion ?>" defer></script>
 <?php endif; ?>
 <script src="<?= $root ?>assets/js/fahrt.js?v=<?= $assetVersion ?>" defer></script>
+<script src="<?= $root ?>assets/js/app-hinweis.js?v=<?= $assetVersion ?>" defer></script>
 <script src="<?= $root ?>assets/js/dashboard.js?v=<?= $assetVersion ?>" defer></script>
 </body>
 </html>
