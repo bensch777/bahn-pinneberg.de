@@ -37,9 +37,7 @@ $description = 'Meine Züge und Benachrichtigungen für Bahn-Pinneberg.de: Push-
 <?= nb_theme_head() ?>
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
-<link rel="manifest" href="<?= $root ?>manifest.webmanifest">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bahn Pinneberg">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <?php require __DIR__ . '/../inc/analytics.php'; ?>
 </head>
@@ -122,9 +120,9 @@ $description = 'Meine Züge und Benachrichtigungen für Bahn-Pinneberg.de: Push-
 					<div>
 						<h3>iPhone und iPad (Safari)</h3>
 						<ol>
-							<li>Unten auf <span class="installieren__icon" aria-label="Teilen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.5 7l-1.4 1.4L13 6.3V15h-2V6.3L8.9 8.4 7.5 7 12 2.5ZM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1Z"/></svg></span> <strong>Teilen</strong> tippen.</li>
+							<li>Unten auf <strong>&bull;&bull;&bull;</strong> (iOS 26) oder <span class="installieren__icon" aria-label="Teilen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.5 7l-1.4 1.4L13 6.3V15h-2V6.3L8.9 8.4 7.5 7 12 2.5ZM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1Z"/></svg></span> <strong>Teilen</strong> tippen, bei &bull;&bull;&bull; danach <strong>Teilen</strong>.</li>
 							<li>Etwas nach unten scrollen und <span class="installieren__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v14h14V5H5Zm6 3h2v3h3v2h-3v3h-2v-3H8v-2h3V8Z"/></svg></span> <strong>Zum Home-Bildschirm</strong> w&auml;hlen.</li>
-							<li>Oben rechts <strong>Hinzuf&uuml;gen</strong> tippen.</li>
+							<li><strong>Als Web-App &ouml;ffnen</strong> anlassen und oben rechts <strong>Hinzuf&uuml;gen</strong> tippen.</li>
 							<li>Die Seite ab jetzt &uuml;ber das Symbol <strong>Bahn Pinneberg</strong> &ouml;ffnen und hier die Benachrichtigungen einschalten. Im Safari-Tab geht das auf dem iPhone nicht.</li>
 						</ol>
 					</div>

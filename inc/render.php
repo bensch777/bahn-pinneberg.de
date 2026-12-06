@@ -1877,6 +1877,20 @@ function nb_theme_head()
     return '<script nonce="' . nb_e(nb_csp_nonce()) . '">' . $js . '</script>';
 }
 
+/**
+ * Home-Bildschirm und App-Installation, in jedem <head>: Manifest und die Angaben fuer iOS.
+ * Ohne sie auf einer Unterseite legt Safari dort nur ein Lesezeichen an (ohne Vollbild und
+ * ohne Web Push), Chrome bietet die Installation nicht an.
+ */
+function nb_app_head($root)
+{
+    return '<link rel="manifest" href="' . nb_e($root) . 'manifest.webmanifest">' . "\n"
+        . '<meta name="mobile-web-app-capable" content="yes">' . "\n"
+        . '<meta name="apple-mobile-web-app-capable" content="yes">' . "\n"
+        . '<meta name="apple-mobile-web-app-title" content="Bahn Pinneberg">' . "\n"
+        . '<meta name="apple-mobile-web-app-status-bar-style" content="default">' . "\n";
+}
+
 function nb_render_kopf($root, $aktiv, $tools = '')
 {
     $bereiche = [

@@ -55,3 +55,31 @@
 		});
 	});
 })();
+
+/* Service Worker auf jeder Seite (assets/js/sw.js): Push und der letzte Stand ohne Netz.
+   Die Adresse kommt vom Manifest (nb_app_head), beide liegen im Wurzelverzeichnis.
+   Beim ersten Besuch steuert der Worker die Seite noch nicht; sie nennt ihm deshalb
+   ihre Adresse und Dateien, damit auch dieser Stand offline da ist. */
+(function () {
+	'use strict';
+	var m = document.querySelector('link[rel="manifest"]');
+	if (!m || !('serviceWorker' in navigator) || !window.isSecureContext) return;
+	var sw = new URL('sw.js', m.href).href;
+	function los() {
+		var schonDa = !!navigator.serviceWorker.controller;
+		navigator.serviceWorker.register(sw).then(function () {
+			if (schonDa) return;
+			return navigator.serviceWorker.ready.then(function (reg) {
+				var urls = [location.href.split('#')[0], new URL('./', sw).href];
+				if (window.performance && performance.getEntriesByType) {
+					performance.getEntriesByType('resource').forEach(function (r) {
+						if (r.name.indexOf(location.origin + '/assets/') === 0 || r.name.indexOf(location.origin + '/api/') === 0) urls.push(r.name);
+					});
+				}
+				if (reg.active) reg.active.postMessage({ typ: 'merken', urls: urls });
+			});
+		}).catch(function () { /* ohne Worker geht die Seite wie bisher */ });
+	}
+	if (document.readyState === 'complete') los();
+	else window.addEventListener('load', los);
+})();

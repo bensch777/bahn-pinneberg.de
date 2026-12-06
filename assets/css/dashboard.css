@@ -1530,3 +1530,31 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .fahrt-ab__knopf { flex: none; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--series); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .fahrt__halte .lauf__name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .fahrt__halte .fahrt__ausstieg { margin-left: 0; }
+
+/* Hinweis "Als App nutzen" unter den Lagekarten (app-hinweis.js), Anleitung als Sheet */
+.app-hinweis { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 8px 6px 8px 12px; font-size: 14px; color: var(--ink-2);
+	background: color-mix(in srgb, var(--series) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--series) 22%, transparent); border-radius: 12px; }
+@media (min-width: 721px) { .app-hinweis { max-width: 600px; } }
+.app-hinweis__icon { width: 18px; height: 18px; flex: none; fill: var(--series); }
+.app-hinweis__text { flex: 1; line-height: 1.35; }
+.app-hinweis__text b { font-weight: 600; color: var(--ink); }
+.app-hinweis button { font: inherit; border: 0; background: none; cursor: pointer; }
+.app-hinweis__los { color: var(--series); font-weight: 600; padding: 6px 4px; white-space: nowrap; border-radius: 8px; }
+.app-hinweis__los--primaer { color: #fff; background: var(--series) !important; padding: 7px 12px; }
+.app-hinweis__weg { color: var(--muted); font-size: 20px !important; line-height: 1; padding: 4px 8px !important; border-radius: 8px; }
+.app-hinweis button:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
+.app-sheet { width: 100%; max-width: 520px; margin: auto auto 0; padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0;
+	background: var(--surface); color: var(--ink); box-shadow: 0 -4px 30px rgba(0, 0, 0, 0.25); }
+@media (min-width: 721px) { .app-sheet { margin: auto; border-radius: 20px; padding-bottom: 24px; } }
+.app-sheet::backdrop { background: rgba(0, 0, 0, 0.4); }
+.app-sheet__griff { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
+.app-sheet__titel { margin: 0 0 4px; font-size: 18px; }
+.app-sheet__text { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.app-sheet__schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: schritt; }
+.app-sheet__schritte li { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--ink-2); counter-increment: schritt; }
+.app-sheet__schritte li::before { content: counter(schritt); width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center;
+	background: color-mix(in srgb, var(--series) 14%, transparent); color: var(--series); font-weight: 700; font-size: 14px; }
+.app-sheet__schritte b { color: var(--ink); }
+.app-sheet__sym { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px; background: var(--surface-2); color: var(--series); font-weight: 700; vertical-align: middle; }
+.app-sheet__sym svg { width: 16px; height: 16px; fill: currentColor; }
+.app-sheet__ok { display: block; width: 100%; margin-top: 18px; font: inherit; font-weight: 600; font-size: 15px; padding: 12px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink); cursor: pointer; }

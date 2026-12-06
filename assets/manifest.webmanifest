@@ -1,4 +1,5 @@
 {
+	"id": "/",
 	"name": "Bahn-Pinneberg.de",
 	"short_name": "Bahn Pinneberg",
 	"description": "Störungen, nächste Züge und Eilmeldungen der RB60/RB61/RB71 zwischen Hamburg, Elmshorn, Itzehoe und Wrist.",
@@ -6,11 +7,17 @@
 	"scope": "./",
 	"display": "standalone",
 	"lang": "de",
+	"dir": "ltr",
+	"categories": ["travel", "navigation"],
 	"background_color": "#f3f5f8",
 	"theme_color": "#2a78d6",
 	"icons": [
 		{ "src": "assets/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" },
 		{ "src": "assets/icons/icon-512.png?v=2", "sizes": "512x512", "type": "image/png" },
 		{ "src": "assets/icons/icon-512-maskable.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	],
+	"shortcuts": [
+		{ "name": "Live-Karte", "url": "./karte/", "icons": [{ "src": "assets/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }] },
+		{ "name": "Meldungen", "url": "./news/", "icons": [{ "src": "assets/icons/icon-192.png?v=2", "sizes": "192x192", "type": "image/png" }] }
 	]
 }
