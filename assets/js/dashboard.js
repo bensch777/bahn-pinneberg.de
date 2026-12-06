@@ -2497,9 +2497,8 @@
 	var NOTIFY_NUR_KEY = 'nordbahn.notify.nur'; // "1" = nur Meldungen zu meinen Zuegen
 	var MEINE_MAX = 8;                          // wie NB_PUSH_MAX_ZUEGE
 	var TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-	var VORSCHLAEGE_MAX = 8;                    // Zeilen in der Vorschlagsliste
+	var VORSCHLAEGE_MAX = 30;                   // Treffer im Sheet bei einer Suche
 	var fahrplanState = { heimat: '', daten: null, laedt: null };
-	var sucheState = { treffer: [], aktiv: -1 };
 
 	function notifyNur() {
 		return storage('get', NOTIFY_NUR_KEY) === '1';
@@ -2567,12 +2566,11 @@
 		var t = (tage || []).slice().sort().join(',');
 		if (t === '1,2,3,4,5,6,7') return 'täglich';
 		if (t === '1,2,3,4,5') return 'Mo–Fr';
-		return (tage || []).slice().sort().map(function (n) { return TAGE[n - 1]; }).join(', ');
-	}
-
-	/** Uhrzeit "HH:MM" jetzt in deutscher Zeit. */
-	function uhrJetzt() {
-		return fmtClock(new Date().toISOString());
+		// zusammenhaengende Tage als Spanne: "Mo–Do", ab drei Tagen
+		var sortiert = (tage || []).slice().sort();
+		var luecke = sortiert.some(function (n, i) { return i > 0 && n !== sortiert[i - 1] + 1; });
+		if (sortiert.length >= 3 && !luecke) return TAGE[sortiert[0] - 1] + '–' + TAGE[sortiert[sortiert.length - 1] - 1];
+		return sortiert.map(function (n) { return TAGE[n - 1]; }).join(', ');
 	}
 
 	/* Fahrplan fuer die Suche: einmal je Bahnhof laden, die aktuelle Tafel ergaenzt ihn. */
@@ -2647,17 +2645,13 @@
 	/**
 	 * Treffer fuer die Eingabe. Ziffern suchen die Abfahrt ("8", "813", "8:13",
 	 * "08:13"), lange Ziffernfolgen auch die Zugnummer, Buchstaben Linie und Ziel
-	 * ("rb71", "altona"). Ohne Eingabe die naechsten Abfahrten ab jetzt.
+	 * ("rb71", "altona"). Ohne Eingabe alle Zuege der Richtung.
 	 */
 	function sucheTreffer(q, richtung) {
 		var list = fahrplanZuege(richtung);
 		// "RB 60" ist eine Linie, keine Uhrzeit: Buchstaben und folgende Ziffern gehoeren zusammen
 		var woerter = String(q || '').toLowerCase().replace(/([a-zäöü])\s+(\d)/g, '$1$2').trim().split(/\s+/).filter(Boolean);
-		if (!woerter.length) {
-			var jetzt = uhrJetzt();
-			var ab = list.filter(function (z) { return z.zeit >= jetzt; });
-			return ab.concat(list.filter(function (z) { return z.zeit < jetzt; })).slice(0, VORSCHLAEGE_MAX);
-		}
+		if (!woerter.length) return list;
 		return list.filter(function (z) {
 			var hhmm = z.zeit.replace(':', '');
 			var kurz = hhmm.replace(/^0/, '');
@@ -2688,63 +2682,90 @@
 		}).join(', ');
 	}
 
-	function sucheRichtung() {
-		var r = document.querySelector('input[name="meine-richtung"]:checked');
-		return r ? r.value : 'hin';
+	/*
+	 * Sheet fuer die Zuege (dialog#zug-sheet): "waehlen" listet alle Zuege einer Richtung
+	 * (Suche filtert), "bearbeiten" zeigt Wochentage und Entfernen fuer einen gemerkten Zug.
+	 * weiter: nach der Hinfahrt aus dem Einrichten gleich die Rueckfahrt anbieten.
+	 */
+	var zugSheet = { modus: '', richtung: 'hin', index: -1, weiter: false };
+
+	function zugSheetOeffnen() {
+		var d = document.getElementById('zug-sheet');
+		if (!d) return;
+		if (d.open) return;
+		if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 	}
 
-	function sucheSchliessen() {
+	function zugSheetSchliessen() {
+		var d = document.getElementById('zug-sheet');
+		if (!d) return;
+		if (d.close) { if (d.open) d.close(); } else d.removeAttribute('open');
+	}
+
+	function richtungText(richtung) {
+		return richtung === 'hin' ? heimatState.name + ' → Hamburg' : 'Hamburg → ' + heimatState.name;
+	}
+
+	function zugWaehlenZeigen(richtung, weiter) {
+		zugSheet = { modus: 'waehlen', richtung: richtung, index: -1, weiter: !!weiter };
+		document.getElementById('zug-sheet-titel').textContent = richtung === 'hin' ? 'Hinfahrt' : 'Rückfahrt';
+		document.getElementById('zug-sheet-text').textContent = richtungText(richtung);
+		document.getElementById('zug-sheet-waehlen').hidden = false;
+		document.getElementById('zug-sheet-bearbeiten').hidden = true;
+		document.getElementById('zug-sheet-zu').textContent = weiter ? 'Später' : 'Abbrechen';
 		var input = document.getElementById('meine-suche');
-		var ul = document.getElementById('meine-vorschlaege');
-		if (ul) ul.hidden = true;
-		if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
-		sucheState.aktiv = -1;
+		input.value = '';
+		zugSheetOeffnen();
+		zugListeZeigen(true);
+		fahrplanLaden().then(function () { if (zugSheet.modus === 'waehlen') zugListeZeigen(true); });
 	}
 
-	function sucheZeigen() {
+	/** Liste im Sheet; beim Oeffnen zur ueblichen Pendelzeit rollen (hin 7 Uhr, zurueck 16:30). */
+	function zugListeZeigen(rollen) {
 		var input = document.getElementById('meine-suche');
 		var ul = document.getElementById('meine-vorschlaege');
 		if (!input || !ul) return;
-		var richtung = sucheRichtung();
-		sucheState.treffer = sucheTreffer(input.value, richtung);
-		if (sucheState.aktiv >= sucheState.treffer.length) sucheState.aktiv = sucheState.treffer.length - 1;
+		var richtung = zugSheet.richtung;
+		var treffer = sucheTreffer(input.value, richtung);
 		clear(ul);
 		if (!fahrplanState.daten) {
 			ul.appendChild(el('li', { class: 'meine__leer', text: 'Lade Fahrplan …' }));
-		} else if (!sucheState.treffer.length) {
-			ul.appendChild(el('li', { class: 'meine__leer', text: input.value.trim()
-				? 'Kein Zug gefunden. Probier eine Uhrzeit wie 8:13.'
-				: 'Für diesen Bahnhof kennt die Seite noch keine Züge. Sie lernt sie, sobald jemand ihn öffnet.' }));
+			return;
 		}
-		sucheState.treffer.forEach(function (z, i) {
+		if (!treffer.length) {
+			ul.appendChild(el('li', { class: 'meine__leer', text: input.value.trim()
+				? 'Kein Zug gefunden. Probier eine Uhrzeit wie 7:43.'
+				: 'Für diesen Bahnhof kennt die Seite noch keine Züge. Sie lernt sie, sobald jemand ihn öffnet.' }));
+			return;
+		}
+		var voll = meineZuege().length >= MEINE_MAX;
+		var ziel = null;
+		var ab = richtung === 'hin' ? '07:00' : '16:30';
+		treffer.forEach(function (z) {
 			var gemerkt = istGemerkt(z);
 			var varianten = variantenText(z);
-			var li = el('li', { id: 'meine-opt-' + i, role: 'option', class: 'meine__vorschlag' + (i === sucheState.aktiv ? ' is-aktiv' : ''), 'aria-selected': i === sucheState.aktiv ? 'true' : 'false', 'aria-disabled': gemerkt ? 'true' : 'false' }, [
-				el('strong', { text: z.zeit }), ' ',
-				linieTag(z.linie), ' ',
-				el('span', { class: 'meine__strecke', text: streckeText(z, heimatState.id) }),
-				el('small', { text: gemerkt ? 'gemerkt' : tageText(z.tage) }),
-				// Baufahrplan oder Fahrplanwechsel: dieselbe Fahrt unter anderer Zeit und Nummer
-				varianten ? el('small', { class: 'meine__variante', text: varianten }) : null
+			var b = el('button', { type: 'button', class: 'zug-wahl' }, [
+				el('strong', { class: 'zug-wahl__zeit', text: z.zeit }),
+				linieTag(z.linie),
+				el('span', { class: 'zug-wahl__strecke', text: streckeText(z, heimatState.id) }),
+				gemerkt ? el('small', { text: 'gemerkt' }) : null,
+				varianten ? el('small', { class: 'zug-wahl__variante', text: varianten }) : null
 			]);
-			// mousedown statt click: das Eingabefeld behaelt den Fokus, die Liste bleibt stehen
-			li.addEventListener('mousedown', function (ev) { ev.preventDefault(); sucheWaehlen(i); });
+			b.disabled = gemerkt || voll;
+			b.addEventListener('click', function () { zugMerken(z); });
+			var li = el('li', null, [b]);
+			if (!ziel && z.zeit >= ab) ziel = li;
 			ul.appendChild(li);
 		});
-		ul.hidden = false;
-		input.setAttribute('aria-expanded', 'true');
-		if (sucheState.aktiv >= 0) input.setAttribute('aria-activedescendant', 'meine-opt-' + sucheState.aktiv);
-		else input.removeAttribute('aria-activedescendant');
+		if (voll) ul.insertBefore(el('li', { class: 'meine__leer', text: 'Höchstens acht Züge, entferne erst einen.' }), ul.firstChild);
+		if (rollen) ul.scrollTop = ziel ? ziel.offsetTop : 0;
 	}
 
 	/**
-	 * Zug aus den Vorschlaegen merken. Wochentage: an denen er beobachtet wurde,
-	 * werktags also Mo-Fr; unbekannt (nur von der Tafel) Mo-Fr, am Wochenende
-	 * zusaetzlich heute.
+	 * Zug merken. Wochentage: an denen er beobachtet wurde, werktags also Mo-Fr;
+	 * unbekannt (nur von der Tafel) Mo-Fr, am Wochenende zusaetzlich heute.
 	 */
-	function sucheWaehlen(i) {
-		var z = sucheState.treffer[i];
-		var input = document.getElementById('meine-suche');
+	function zugMerken(z) {
 		if (!z || istGemerkt(z)) return;
 		var list = meineZuege();
 		if (list.length >= MEINE_MAX) return;
@@ -2756,120 +2777,135 @@
 		}
 		list.push({ heimat: heimatState.id, richtung: z.richtung, zug: z.zug, nummern: nummernVon(z), linie: z.linie, zeit: z.zeit, ab: z.ab || '', ziel: z.ziel || '', tage: tage });
 		track('Zug gemerkt', { richtung: z.richtung });
-		if (input) input.value = '';
-		sucheSchliessen();
 		meineSpeichern(list);
-		if (input) input.blur();
+		var rueckFehlt = !list.some(function (m) { return m.richtung === 'rueck'; });
+		if (zugSheet.weiter && z.richtung === 'hin' && rueckFehlt) { zugWaehlenZeigen('rueck', true); return; }
+		zugSheetSchliessen();
+	}
+
+	function zugBearbeitenZeigen(i) {
+		var z = meineZuege()[i];
+		if (!z) return;
+		zugSheet = { modus: 'bearbeiten', richtung: z.richtung, index: i, weiter: false };
+		document.getElementById('zug-sheet-titel').textContent = z.zeit + ' ' + z.linie;
+		document.getElementById('zug-sheet-text').textContent = streckeText(z, z.heimat);
+		document.getElementById('zug-sheet-waehlen').hidden = true;
+		document.getElementById('zug-sheet-bearbeiten').hidden = false;
+		document.getElementById('zug-sheet-zu').textContent = 'Fertig';
+		zugTageZeigen();
+		zugSheetOeffnen();
+	}
+
+	function zugTageZeigen() {
+		var box = document.getElementById('zug-sheet-tage');
+		var i = zugSheet.index;
+		var z = meineZuege()[i];
+		if (!box || !z) return;
+		clear(box);
+		TAGE.forEach(function (name, j) {
+			var an = (z.tage || []).indexOf(j + 1) >= 0;
+			var b = el('button', { type: 'button', class: 'meine__tag', 'aria-pressed': an ? 'true' : 'false', text: name });
+			b.addEventListener('click', function () {
+				var l = meineZuege();
+				if (!l[i]) return;
+				var neu = (l[i].tage || []).filter(function (t) { return t !== j + 1; });
+				if (!an) neu.push(j + 1);
+				if (!neu.length) return; // mindestens ein Tag, sonst lieber entfernen
+				l[i].tage = neu.sort();
+				meineSpeichern(l);
+				zugTageZeigen();
+			});
+			box.appendChild(b);
+		});
 	}
 
 	function initMeineZuege() {
-		var section = document.getElementById('meine');
+		var sheet = document.getElementById('zug-sheet');
 		var input = document.getElementById('meine-suche');
-		if (!section || !input) return;
-		section.hidden = false;
-		input.addEventListener('focus', function () {
-			sucheState.aktiv = -1;
-			sucheZeigen();
-			fahrplanLaden().then(function () { if (document.activeElement === input) sucheZeigen(); });
-		});
-		input.addEventListener('input', function () { sucheState.aktiv = -1; sucheZeigen(); });
-		input.addEventListener('blur', sucheSchliessen);
+		if (!sheet || !input) return;
+		input.addEventListener('input', function () { zugListeZeigen(false); });
 		input.addEventListener('keydown', function (ev) {
-			var n = sucheState.treffer.length;
-			if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-				ev.preventDefault();
-				if (!n) return;
-				sucheState.aktiv = ev.key === 'ArrowDown' ? (sucheState.aktiv + 1) % n : (sucheState.aktiv <= 0 ? n - 1 : sucheState.aktiv - 1);
-				sucheZeigen();
-			} else if (ev.key === 'Enter') {
-				ev.preventDefault();
-				if (n) sucheWaehlen(sucheState.aktiv >= 0 ? sucheState.aktiv : 0);
-			} else if (ev.key === 'Escape') {
-				sucheSchliessen();
+			if (ev.key !== 'Enter') return;
+			ev.preventDefault();
+			var erster = document.querySelector('#meine-vorschlaege .zug-wahl:not([disabled])');
+			if (erster) erster.click();
+		});
+		document.getElementById('zug-sheet-zu').addEventListener('click', zugSheetSchliessen);
+		document.getElementById('zug-sheet-weg').addEventListener('click', function () {
+			var i = zugSheet.index;
+			meineSpeichern(meineZuege().filter(function (x, j) { return j !== i; }));
+			zugSheetSchliessen();
+		});
+		// Tippen auf den Hintergrund schliesst wie bei app-hinweis.js
+		sheet.addEventListener('click', function (ev) { if (ev.target === sheet) zugSheetSchliessen(); });
+		sheet.addEventListener('close', function () { zugSheet.modus = ''; });
+		Array.prototype.forEach.call(document.querySelectorAll('[data-zug-waehlen]'), function (b) {
+			b.addEventListener('click', function () { zugWaehlenZeigen(b.getAttribute('data-zug-waehlen'), true); });
+		});
+		initAppAnleitung();
+		renderMeineZuege();
+	}
+
+	/** "Als App auf den Home-Bildschirm": Anleitung als Sheet, in der installierten App unnoetig. */
+	function initAppAnleitung() {
+		var d = document.getElementById('app-anleitung');
+		if (!d) return;
+		var app = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+		var zeile = document.getElementById('app-zeile');
+		if (zeile && app) zeile.hidden = true;
+		Array.prototype.forEach.call(document.querySelectorAll('[data-app-anleitung]'), function (b) {
+			b.addEventListener('click', function () { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
+		});
+		var zu = function () { if (d.close) d.close(); else d.removeAttribute('open'); };
+		d.addEventListener('click', function (ev) { if (ev.target === d || ev.target.hasAttribute('data-sheet-zu')) zu(); });
+	}
+
+	/** Anderer Heimatbahnhof: Liste und offenes Sheet folgen. */
+	function meineHeimat() {
+		if (zugSheet.modus === 'waehlen') zugWaehlenZeigen(zugSheet.richtung, zugSheet.weiter);
+		renderMeineZuege();
+	}
+
+	/**
+	 * Karte "Mein Pendeln": ohne gemerkten Zug das Einrichten mit dem Pendeltag,
+	 * sonst je Richtung die Zuege (Zeit, Linie, Tage; antippen zum Bearbeiten) und
+	 * darunter der Schalter "Bescheid geben".
+	 */
+	function renderMeineZuege() {
+		var karte = document.getElementById('pendeln');
+		if (!karte) return;
+		var name = document.getElementById('heimat-name');
+		if (name) name.textContent = heimatState.name;
+		var list = meineZuege();
+		var leer = !list.length;
+		karte.classList.toggle('is-leer', leer);
+		document.getElementById('pendeln-h').textContent = leer ? 'Richte dein Pendeln ein' : 'Mein Pendeln';
+		var voll = list.length >= MEINE_MAX;
+		['hin', 'rueck'].forEach(function (richtung) {
+			var ul = document.getElementById('meine-' + richtung);
+			if (!ul) return;
+			clear(ul);
+			var zahl = 0;
+			list.forEach(function (z, i) {
+				if (z.richtung !== richtung) return;
+				zahl++;
+				var anders = z.heimat !== heimatState.id;
+				var b = el('button', { type: 'button', class: 'pend__zug', 'aria-label': z.zeit + ' ' + z.linie + ', ' + streckeText(z, z.heimat) + ', ' + tageText(z.tage) + '. Bearbeiten' }, [
+					el('strong', { class: 'pend__zeit', text: z.zeit }),
+					linieTag(z.linie),
+					el('span', { class: 'pend__tage', text: tageText(z.tage) + (anders ? ' · ' + streckeText(z, z.heimat) : '') }),
+					el('span', { class: 'pend__pfeil', 'aria-hidden': 'true', text: '›' })
+				]);
+				b.addEventListener('click', function () { zugBearbeitenZeigen(i); });
+				ul.appendChild(el('li', null, [b]));
+			});
+			if (!voll) {
+				var neu = el('button', { type: 'button', class: 'pend__neu', text: zahl ? '+ Weiteren Zug' : '+ Zug wählen' });
+				neu.addEventListener('click', function () { zugWaehlenZeigen(richtung, false); });
+				ul.appendChild(el('li', null, [neu]));
 			}
 		});
-		Array.prototype.forEach.call(document.querySelectorAll('input[name="meine-richtung"]'), function (r) {
-			r.addEventListener('change', function () { input.focus(); sucheZeigen(); });
-		});
-		renderMeineZuege();
-	}
-
-	/** Labels der Richtungswahl nach dem Heimatbahnhof; ein anderer Bahnhof hat einen anderen Fahrplan. */
-	function meineHeimat() {
-		var hin = document.getElementById('meine-label-hin');
-		var rueck = document.getElementById('meine-label-rueck');
-		if (hin) hin.textContent = heimatState.name + ' → Hamburg';
-		if (rueck) rueck.textContent = 'Hamburg → ' + heimatState.name;
-		sucheSchliessen();
-		renderMeineZuege();
-	}
-
-	/** Liste "Meine Zuege": Zeit, Linie, Strecke, Wochentage zum Umschalten, Kreuz zum Entfernen. */
-	function renderMeineZuege() {
-		var ul = document.getElementById('meine-zuege-liste');
-		if (!ul) return;
-		var list = meineZuege();
-		var leer = document.getElementById('meine-leer');
-		if (leer) leer.hidden = list.length > 0;
-		clear(ul);
-		list.forEach(function (z, i) {
-			var weg = el('button', { type: 'button', class: 'meine__weg', title: 'Entfernen', 'aria-label': 'Zug ' + z.zeit + ' ' + z.linie + ' entfernen', text: '×' });
-			weg.addEventListener('click', function () {
-				meineSpeichern(meineZuege().filter(function (x, j) { return j !== i; }));
-			});
-			var tage = el('div', { class: 'meine__tage', role: 'group', 'aria-label': 'Wochentage für ' + z.zeit + ' ' + z.linie });
-			TAGE.forEach(function (name, j) {
-				var an = (z.tage || []).indexOf(j + 1) >= 0;
-				var b = el('button', { type: 'button', class: 'meine__tag', 'aria-pressed': an ? 'true' : 'false', text: name });
-				b.addEventListener('click', function () {
-					var l = meineZuege();
-					if (!l[i]) return;
-					var neu = (l[i].tage || []).filter(function (t) { return t !== j + 1; });
-					if (!an) neu.push(j + 1);
-					if (!neu.length) return; // mindestens ein Tag, sonst lieber entfernen
-					l[i].tage = neu.sort();
-					meineSpeichern(l);
-				});
-				tage.appendChild(b);
-			});
-			ul.appendChild(el('li', { class: 'meine__zug' }, [
-				el('div', { class: 'meine__kopf' }, [
-					el('strong', { class: 'meine__zeit', text: z.zeit }), ' ',
-					linieTag(z.linie), ' ',
-					el('span', { class: 'meine__strecke', text: streckeText(z, z.heimat) }),
-					weg
-				]),
-				tage
-			]));
-		});
-
-		var input = document.getElementById('meine-suche');
-		if (input) {
-			var voll = list.length >= MEINE_MAX;
-			input.disabled = voll;
-			input.placeholder = voll ? 'Höchstens acht Züge, entferne erst einen' : (list.length ? 'Weiteren Zug suchen, z. B. 17:04' : 'Abfahrt suchen, z. B. 8:13');
-		}
-
-		// Hinweis: was fehlt, damit Meldungen kommen
-		var hinweis = document.getElementById('meine-hinweis');
-		if (!hinweis) return;
-		clear(hinweis);
-		var text = '';
-		var knopf = null;
-		if (!('Notification' in window)) {
-			text = isIosOhneApp()
-				? 'Auf dem iPhone kommen Meldungen nur, wenn die Seite auf dem Home-Bildschirm liegt. Wie das geht, steht unten bei „Benachrichtigungen“.'
-				: 'Dieser Browser kann keine Benachrichtigungen anzeigen.';
-		} else if (Notification.permission === 'denied') {
-			text = ''; // steht beim Schalter unten
-		} else if (list.length && !notifyEnabled()) {
-			text = 'Noch kommen keine Meldungen.';
-			knopf = el('button', { type: 'button', class: 'meine__an', text: 'Benachrichtigungen einschalten' });
-			knopf.addEventListener('click', function () { notifyEinschalten(); });
-		}
-		if (text) hinweis.appendChild(document.createTextNode(text + ' '));
-		if (knopf) hinweis.appendChild(knopf);
-		hinweis.hidden = !text;
+		renderNotifyZeilen();
 	}
 
 	/** Pendelzeiten: Montag bis Freitag, 6 bis 9 und 16 bis 19 Uhr deutscher Zeit. */
@@ -2970,7 +3006,7 @@
 
 	/**
 	 * Zahnrad im Kopf (Link zu den Einstellungen) nennt in Titel und Beschriftung, ob
-	 * Benachrichtigungen an sind; auf der Einstellungsseite stehen Schalter, Was und Wann.
+	 * Benachrichtigungen an sind; auf der Einstellungsseite die Schalter (renderNotifyZeilen).
 	 */
 	function renderNotify() {
 		var unterstuetzt = 'Notification' in window;
@@ -2986,39 +3022,49 @@
 			if (label) label.textContent = 'Einstellungen, ' + text;
 		}
 
-		var box = document.getElementById('notify-on');
-		if (box) {
-			box.disabled = !unterstuetzt || blockiert;
-			box.checked = on;
-			var hint = document.getElementById('notify-hint');
-			if (hint) {
-				var h = !unterstuetzt
-					? (isIosOhneApp() ? 'Auf dem iPhone geht das nur, wenn die Seite auf dem Home-Bildschirm liegt, siehe unten.' : 'Dieser Browser kann keine Benachrichtigungen anzeigen.')
-					: blockiert ? 'Im Browser blockiert. Erlaube Benachrichtigungen für diese Seite in den Browser-Einstellungen.' : '';
-				hint.textContent = h;
-				hint.hidden = h === '';
-			}
-			var pushHint = document.getElementById('notify-push-hint');
-			if (pushHint) {
-				var ph = '';
-				if (on && pushActive()) ph = 'Kommt auch bei geschlossener Seite aufs Gerät.';
-				else if (on) ph = 'Dieser Browser meldet nur, solange die Seite offen ist.';
-				pushHint.textContent = ph;
-				pushHint.hidden = ph === '';
-			}
-			Array.prototype.forEach.call(document.querySelectorAll('input[name="notify-zeit"]'), function (r) { r.checked = r.value === notifyZeit(); });
-			Array.prototype.forEach.call(document.querySelectorAll('input[name="notify-was"]'), function (r) { r.checked = r.value === (nur ? 'nur' : 'alles'); });
-			// Erklaerung nur zur gewaehlten Option
-			var wasText = document.getElementById('notify-was-text');
-			if (wasText) wasText.textContent = nur ? 'Verspätung, Ausfall, anderer Bahnhof oder Gleiswechsel bei meinen Zügen.' : 'Zugausfälle am Bahnhof, Infrastrukturstörungen und Eilmeldungen, dazu meine Züge.';
-			var wannText = document.getElementById('notify-wann-text');
-			if (wannText) wannText.textContent = notifyZeit() === 'pendel' ? 'Mo–Fr, 6–9 und 16–19 Uhr. Meine Züge melden sich immer zu ihrer Abfahrt.' : 'Rund um die Uhr, auch nachts und am Wochenende.';
-			var wann = document.getElementById('notify-wann');
-			if (wann) wann.hidden = nur; // meine Zuege melden sich zu ihrer Abfahrt, die Zeitregel gilt nur fuer den Rest
-			var inst = document.getElementById('installieren');
-			if (inst && isIosOhneApp()) inst.open = true;
-		}
 		renderMeineZuege();
+	}
+
+	/**
+	 * Schalter der Einstellungsseite: "Bescheid geben" (an/aus) und "Auch Stoerungen und
+	 * Eilmeldungen" (an = nicht nur meine Zuege). Die Zeitregel (Pendelzeiten oder immer)
+	 * hat keinen eigenen Schalter mehr; ihr Stand steht als Text unter dem Stoerungen-Schalter.
+	 */
+	function renderNotifyZeilen() {
+		var box = document.getElementById('notify-on');
+		if (!box) return;
+		var unterstuetzt = 'Notification' in window;
+		var blockiert = unterstuetzt && Notification.permission === 'denied';
+		var on = notifyEnabled();
+		var ios = !unterstuetzt && isIosOhneApp();
+		box.disabled = !unterstuetzt || blockiert;
+		box.checked = on;
+		var hint = document.getElementById('notify-hint');
+		if (hint) {
+			var h = ios ? '' : !unterstuetzt ? 'Dieser Browser kann keine Benachrichtigungen anzeigen.'
+				: blockiert ? 'Im Browser blockiert. Erlaube Benachrichtigungen für diese Seite in den Browser-Einstellungen.' : '';
+			hint.textContent = h;
+			hint.hidden = h === '';
+		}
+		var pushHint = document.getElementById('notify-push-hint');
+		if (pushHint) {
+			var ph = on && !pushActive() ? 'Dieser Browser meldet nur, solange die Seite offen ist.' : '';
+			pushHint.textContent = ph;
+			pushHint.hidden = ph === '';
+		}
+		var iosBox = document.getElementById('pendeln-ios');
+		if (iosBox) iosBox.hidden = !ios;
+		var alles = document.getElementById('notify-alles');
+		if (alles) {
+			alles.disabled = box.disabled;
+			alles.checked = on && !notifyNur();
+		}
+		var allesText = document.getElementById('notify-alles-text');
+		if (allesText) {
+			allesText.textContent = ios ? 'Auf dem iPhone nur als App, siehe unten'
+				: notifyZeit() === 'immer' ? 'Zugausfälle am Bahnhof und Infrastrukturstörungen, rund um die Uhr'
+				: 'Zugausfälle am Bahnhof und Infrastrukturstörungen, werktags zu Pendelzeiten';
+		}
 	}
 
 	/** Einschalten: Erlaubnis holen, Push abonnieren, kurze Bestaetigung zeigen. */
@@ -3046,21 +3092,25 @@
 	function initNotify() {
 		renderNotify();
 		var box = document.getElementById('notify-on');
-		if (box) box.addEventListener('change', function () {
-			if (box.checked) { notifyEinschalten(); return; }
+		var aus = function () {
 			storage('set', NOTIFY_KEY, '0');
 			pushUnsubscribe().then(renderNotify);
 			renderNotify();
+		};
+		// Bescheid geben: beim ersten Einschalten nur meine Zuege, Stoerungen sind ein eigener Schalter
+		if (box) box.addEventListener('change', function () {
+			if (!box.checked) { aus(); return; }
+			if (storage('get', NOTIFY_NUR_KEY) === null) storage('set', NOTIFY_NUR_KEY, '1');
+			notifyEinschalten();
 		});
-		Array.prototype.forEach.call(document.querySelectorAll('input[name="notify-zeit"]'), function (r) {
-			r.addEventListener('change', function () {
-				if (r.checked) { storage('set', NOTIFY_ZEIT_KEY, r.value); renderNotify(); pushSync(); }
-			});
-		});
-		Array.prototype.forEach.call(document.querySelectorAll('input[name="notify-was"]'), function (r) {
-			r.addEventListener('change', function () {
-				if (r.checked) { storage('set', NOTIFY_NUR_KEY, r.value === 'nur' ? '1' : '0'); renderNotify(); pushSync(); }
-			});
+		var alles = document.getElementById('notify-alles');
+		if (alles) alles.addEventListener('change', function () {
+			storage('set', NOTIFY_NUR_KEY, alles.checked ? '0' : '1');
+			if (alles.checked && !notifyEnabled()) { notifyEinschalten(); return; }
+			// ohne gemerkten Zug bliebe "nur meine Zuege" stumm: dann ganz aus
+			if (!alles.checked && !meineZuege().length) { aus(); return; }
+			renderNotify();
+			pushSync();
 		});
 	}
 
