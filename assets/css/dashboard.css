@@ -950,43 +950,24 @@ html.rsheet-offen { overflow: hidden; }
 .pd-verwalten__knoepfe button { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
 .pd-verwalten__hinweis { font-weight: 600; color: var(--good-text); }
 
-/* Meine Zuege: Liste, Richtung, Suche mit Vorschlaegen */
-.meine { padding: 14px 20px 16px; }
-.meine__intro { margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
-.meine__liste { list-style: none; margin: 12px 0 0; padding: 0; }
-.meine__liste:empty { display: none; }
-.meine__zug { padding: 10px 0; border-top: 1px solid var(--line); }
-.meine__kopf { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
-.meine__zeit { font-size: 18px; }
-.meine__strecke { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.meine__weg { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 24px; line-height: 1; padding: 0 4px; cursor: pointer; }
-.meine__weg:hover { color: var(--ink); }
 .meine__tage { display: flex; gap: 4px; margin-top: 8px; max-width: 360px; }
 .meine__tag {
 	flex: 1; padding: 4px 0; border-radius: 6px; border: 1px solid var(--line); background: transparent;
 	color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
 }
 .meine__tag[aria-pressed="true"] { color: #fff; background: var(--series); border-color: var(--series); font-weight: 600; }
-.meine__neu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 2px; }
 
 /* Einstellungen: Karten mit Zeilen wie in einer Systemeinstellung (einstellungen/) */
 .einst { padding: 6px 20px 14px; }
-.einst__label { margin: 10px 0 2px; font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }
-.einst__intro { margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); }
 .einst__zeile { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .einst__zeile--schalter { cursor: pointer; }
-.einst__zeile--stapel { flex-wrap: wrap; }
-.einst__zeile--stapel .segment { flex: 1 1 260px; max-width: 440px; }
 .einst__zeile[hidden] { display: none; }
 .einst__text { font-size: 15px; font-weight: 500; min-width: 0; }
 .einst__hinweis { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .einst__hinweis[hidden] { display: none; }
-.einst__erklaerung { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
-.einst__erklaerung:empty { display: none; }
 .einst__fuss { margin: 20px 0 0; font-size: 13px; color: var(--muted); }
 .einst__loeschen { font: inherit; font-size: 13px; padding: 0; border: 0; background: transparent; color: var(--critical-text); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .einst__loeschen:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; border-radius: 3px; }
-.einstellungen .installieren { margin-top: 0; }
 /* Kippschalter: die Checkbox liegt unsichtbar ueber dem Knopf, bleibt also fuer Tastatur und Screenreader erhalten */
 .schalter { position: relative; flex: none; width: 46px; height: 28px; }
 .schalter input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -1004,36 +985,12 @@ html.rsheet-offen { overflow: hidden; }
 .segment__opt span { display: block; padding: 8px 10px; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .segment__opt input:checked + span { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
 .segment__opt input:focus-visible + span { outline: 2px solid var(--series); outline-offset: -2px; }
-/* Meine Zuege: Suche mit Vorschlagsliste, Platzhalter ohne gemerkten Zug */
-.meine__leer-hinweis { margin: 12px 0 0; padding: 14px; border: 1px dashed var(--axis); border-radius: 10px; text-align: center; font-size: 14px; color: var(--muted); }
-.meine__leer-hinweis[hidden] { display: none; }
-.meine__suche { position: relative; }
 .meine__eingabe { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 16px; }
 .meine__eingabe::-webkit-search-decoration { -webkit-appearance: none; }
 .meine__eingabe:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
 .meine__eingabe:disabled { opacity: 0.6; }
-.meine__vorschlaege { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; list-style: none; margin: 0; padding: 4px; max-height: 320px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
-.meine__vorschlaege[hidden] { display: none; }
-.meine__vorschlag { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; font-variant-numeric: tabular-nums; }
-.meine__vorschlag:hover, .meine__vorschlag.is-aktiv { background: var(--surface-2); }
-.meine__vorschlag[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-.meine__vorschlag small { flex: none; font-size: 12px; color: var(--muted); }
-.meine__vorschlag .meine__variante { flex-basis: 100%; margin-top: -2px; }
 .meine__leer { padding: 8px 10px; font-size: 13px; color: var(--muted); }
-.meine__hinweis { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }
-.meine__hinweis[hidden] { display: none; }
-.meine__an { margin-left: 2px; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 0; background: var(--series); color: #fff; cursor: pointer; }
-.meine__weg:focus-visible, .meine__tag:focus-visible, .meine__an:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
 
-.installieren { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
-.installieren summary { cursor: pointer; font-weight: 600; color: var(--series); }
-.installieren__wege { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
-@media (max-width: 640px) { .installieren__wege { grid-template-columns: 1fr; } }
-.installieren h3 { margin: 12px 0 4px; font-size: 14px; }
-.installieren ol { margin: 0; padding-left: 20px; color: var(--ink-2); }
-.installieren li { margin: 4px 0; }
-.installieren__icon { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; color: var(--series); }
-.installieren__icon svg { width: 100%; height: 100%; fill: currentColor; }
 .board__empty { margin: 0; padding: 14px 0 10px; color: var(--muted); font-size: 14px; }
 /* Platzhalterzeilen, solange die Abfahrten laden: so hoch wie eine echte Zeile, damit die
    Seite nicht springt. Ohne JavaScript (keine Klasse js an <html>) bleiben sie weg. */
@@ -1558,3 +1515,84 @@ html:not(.js) .dep--skelett, html:not(.js) .board__lade { display: none; }
 .app-sheet__sym { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px; background: var(--surface-2); color: var(--series); font-weight: 700; vertical-align: middle; }
 .app-sheet__sym svg { width: 16px; height: 16px; fill: currentColor; }
 .app-sheet__ok { display: block; width: 100%; margin-top: 18px; font: inherit; font-weight: 600; font-size: 15px; padding: 12px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink); cursor: pointer; }
+
+/* Einstellungen: Karte "Mein Pendeln" mit Strecke, Zuegen je Richtung und Push, daneben "Weiteres" */
+.pend-grid { display: grid; gap: 16px; max-width: 640px; }
+@media (min-width: 900px) { .pend-grid { max-width: none; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; } }
+.pend { padding: 16px 20px 8px; }
+.pend__titel { margin: 2px 0 6px; font-size: 17px; font-weight: 600; }
+.pend__route { display: flex; align-items: center; margin: 14px 0 6px; }
+.pend__pkt { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--surface); }
+.pend__pkt svg { width: 20px; height: 20px; fill: currentColor; }
+.pend__bahn { flex: 1; height: 4px; position: relative; border-radius: 2px; background: linear-gradient(90deg, #2a78d6, #1f9d55); }
+.pend__bahn i:nth-child(1) { left: 22%; }
+.pend__bahn i:nth-child(2) { left: 50%; }
+.pend__bahn i:nth-child(3) { left: 78%; }
+.pend__bahn i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 2.5px solid var(--ink); }
+.pend__orte { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+.pend__ort { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pend__ort--ziel { align-items: flex-end; text-align: right; }
+.pend__ort b { font-size: 15px; font-weight: 600; padding: 2px 0; }
+.pend__ort small { font-size: 13px; color: var(--muted); }
+/* Bahnhof: Name mit kleinem Pfeil, die echte Auswahl liegt unsichtbar darueber */
+.pend__wahl { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border-radius: 6px; }
+.pend__wahl::after { content: ""; width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%232a78d6' stroke-width='2'/%3E%3C/svg%3E") no-repeat center / 12px; }
+.pend__wahl:has(select:focus-visible) { outline: 2px solid var(--series); outline-offset: 2px; }
+.pend__bahnhof { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.pend__bahnhof option { color: var(--ink); background: var(--surface); }
+.pend__leer, .pend__zuege { border-top: 1px solid var(--line); }
+.pend.is-leer .pend__zuege, .pend:not(.is-leer) .pend__leer { display: none; }
+.pend__lead { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.45; }
+.pend__tag { margin: 14px 0 0; padding: 14px 14px 2px; border-radius: 14px; background: var(--surface-2); }
+.pend__tag h3 { margin: 0 0 10px; font-size: 15px; }
+.pend__tag ol { list-style: none; margin: 0; padding: 0; }
+.pend__tag li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding-bottom: 14px; position: relative; }
+.pend__tag li:not(:last-child)::before { content: ""; position: absolute; left: 16px; top: 36px; bottom: 2px; width: 2px; background: var(--line); }
+.pend__tag b { display: block; font-size: 15px; font-weight: 600; }
+.pend__tag li span:not(.pend__ic) { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.pend__ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); box-sizing: border-box; }
+.pend__ic svg { width: 17px; height: 17px; fill: var(--ink-2); }
+.pend__start { display: block; width: 100%; margin: 16px 0 12px; padding: 14px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 600; color: #fff; background: var(--series); cursor: pointer; }
+.pend__start:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+.pend__richtung { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pend__richtung-name { width: 64px; flex: none; padding-top: 16px; font-size: 12px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+.pend__liste { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; }
+.pend__zug { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pend__liste li + li .pend__zug { border-top: 1px solid var(--line); }
+.pend__zeit { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pend__tage { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pend__pfeil { flex: none; font-size: 22px; line-height: 1; color: var(--muted); }
+.pend__neu, .pend__link { padding: 8px 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--series); cursor: pointer; }
+.pend__link { padding: 0; }
+.pend__zug:focus-visible, .pend__neu:focus-visible, .pend__link:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; border-radius: 6px; }
+.pend__push { border-top: 0; }
+.pend__push b { font-weight: 600; }
+.pend__ios { margin: -4px 0 12px; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--warn-text); background: var(--status-warn-bg); }
+.pend__ios[hidden] { display: none; }
+.pend__seite .einst { padding: 16px 20px 6px; }
+.pend__seite .pend__titel { margin-bottom: 8px; }
+.einst__zeile--knopf { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.einst__zeile--knopf[hidden] { display: none; }
+.einst__zeile--knopf:focus-visible { outline: 2px solid var(--series); outline-offset: -2px; border-radius: 6px; }
+.segment--klein .segment__opt { flex: none; }
+.segment--klein .segment__opt span { padding: 6px 9px; font-size: 13px; overflow: visible; }
+/* Sheet fuer die Zugwahl: Suche, scrollbare Liste, Wochentage */
+.zug-sheet { max-height: 86dvh; display: none; flex-direction: column; overflow: hidden; }
+.zug-sheet[open] { display: flex; }
+.zug-sheet .app-sheet__titel:focus { outline: none; }
+.zug-sheet #zug-sheet-waehlen { display: flex; flex-direction: column; min-height: 0; }
+.zug-sheet #zug-sheet-waehlen[hidden], .zug-sheet #zug-sheet-bearbeiten[hidden] { display: none; }
+.zug-sheet__liste { list-style: none; margin: 10px 0 0; padding: 0; overflow-y: auto; max-height: 52dvh; position: relative; }
+.zug-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; padding: 11px 4px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.zug-wahl:hover:not(:disabled) { background: var(--surface-2); }
+.zug-wahl:disabled { opacity: 0.5; cursor: default; }
+.zug-wahl:focus-visible { outline: 2px solid var(--series); outline-offset: -2px; border-radius: 8px; }
+.zug-wahl__zeit { width: 50px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.zug-wahl__strecke { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.zug-wahl small { font-size: 12px; color: var(--muted); }
+.zug-wahl .zug-wahl__variante { flex-basis: 100%; padding-left: 60px; }
+.zug-sheet__label { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.zug-sheet .meine__tage { max-width: none; }
+.zug-sheet .meine__tag { padding: 8px 0; font-size: 14px; }
+.zug-sheet__weg { margin: 18px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--critical-text); cursor: pointer; }
+#app-anleitung .zug-sheet__label { margin-top: 16px; }

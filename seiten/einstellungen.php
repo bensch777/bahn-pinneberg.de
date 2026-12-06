@@ -1,8 +1,9 @@
 <?php
 /**
- * Einstellungen: Mein Bahnhof, Meine Zuege, Benachrichtigungen und Design, im Stil einer
- * Systemeinstellung (Karten mit Zeilen, Kippschalter, Segmente). Erreichbar
- * ueber das Zahnrad im Kopf jeder Seite. Alles liegt im
+ * Einstellungen fuer Pendler: Karte "Mein Pendeln" (Bahnhof, Hin- und Rueckzuege,
+ * ein Schalter fuer Push), daneben "Weiteres" (Stoerungen, Design, Als App).
+ * Ohne gemerkten Zug zeigt die Karte das Einrichten mit dem Pendeltag. Zuege
+ * waehlt und bearbeitet ein Sheet (dialog). Erreichbar ueber das Zahnrad im Kopf jeder Seite. Alles liegt im
  * Browser, gemerkte Zuege zusaetzlich am Push-Abo; dashboard.js steuert die
  * Seite (data-seite="einstellungen"), ohne JavaScript bleibt nur der Hinweis.
  */
@@ -47,113 +48,115 @@ $description = 'Meine Züge und Benachrichtigungen für Bahn-Pinneberg.de: Push-
 
 <main class="wrap einstellungen">
 	<div class="page-head">
-		<div>
-			<h1>Einstellungen</h1>
-			<p class="page-head__lead">Gilt f&uuml;r diesen Browser, ohne Konto.</p>
-		</div>
+		<h1>Einstellungen</h1>
 	</div>
 
 	<noscript><p class="notice">Die Einstellungen brauchen JavaScript.</p></noscript>
 
-	<section id="bahnhof" class="section" aria-labelledby="bahnhof-h">
-		<div class="card einst">
-			<h2 id="bahnhof-h" class="einst__label">Mein Bahnhof</h2>
-			<p class="einst__intro">Startpunkt der Abfahrten und Grundlage f&uuml;r Meine Z&uuml;ge und Benachrichtigungen. Spontan geht auf der Startseite auch ein anderer Bahnhof, ohne diesen zu &auml;ndern.</p>
-			<div class="einst__zeile">
-				<label class="einst__text" for="heimat">Bahnhof</label>
-				<select id="heimat" class="heimat__select" data-heimat-default="<?= $heimat ?>">
+	<div class="pend-grid">
+	<section id="pendeln" class="card pend is-leer" aria-labelledby="pendeln-h">
+		<h2 id="pendeln-h" class="pend__titel">Richte dein Pendeln ein</h2>
+		<div class="pend__route" aria-hidden="true">
+			<span class="pend__pkt"><svg viewBox="0 0 24 24"><path d="M12 3 2 11.5l1.3 1.5L5 11.6V21h5v-6h4v6h5v-9.4l1.7 1.4 1.3-1.5L12 3Z"/></svg></span>
+			<span class="pend__bahn"><i></i><i></i><i></i></span>
+			<span class="pend__pkt"><svg viewBox="0 0 24 24"><path d="M4 21V5l7-2v4l9 2.5V21H4Zm2-2h3v-2H6v2Zm0-4h3v-2H6v2Zm0-4h3V9H6v2Zm5 8h3v-2h-3v2Zm0-4h3v-2h-3v2Zm0-4h3V9h-3v2Zm5 8h2v-2h-2v2Zm0-4h2v-2h-2v2Z"/></svg></span>
+		</div>
+		<div class="pend__orte">
+			<div class="pend__ort">
+				<label class="visually-hidden" for="heimat">Mein Bahnhof</label>
+				<span class="pend__wahl"><b id="heimat-name" aria-hidden="true"><?= nb_e($name) ?></b>
+				<select id="heimat" class="pend__bahnhof" data-heimat-default="<?= $heimat ?>">
 <?php foreach (NORDBAHN_BAHNHOEFE as $id => $bhf): ?>
 					<option value="<?= $id ?>" data-ast="<?= $bhf['ast'] ?>"<?= $id === $heimat ? ' selected' : '' ?>><?= nb_e($bhf['name']) ?></option>
 <?php endforeach; ?>
-				</select>
+				</select></span>
+				<small>Mein Bahnhof</small>
 			</div>
+			<div class="pend__ort pend__ort--ziel"><b>Hamburg</b><small>Hbf, Dammtor, Altona</small></div>
 		</div>
-	</section>
 
-	<section id="meine" class="section" aria-labelledby="meine-h">
-		<div class="card einst">
-			<h2 id="meine-h" class="einst__label">Meine Z&uuml;ge</h2>
-			<p class="einst__intro">Push-Nachricht ab einer Stunde vor der Abfahrt, wenn dein Zug sp&auml;ter kommt, ausf&auml;llt, woanders abf&auml;hrt oder das Gleis wechselt.</p>
-			<div class="meine__neu">
-				<div class="segment" role="radiogroup" aria-label="Richtung">
-					<label class="segment__opt"><input type="radio" name="meine-richtung" value="hin" checked><span id="meine-label-hin"><?= nb_e($name) ?> &rarr; Hamburg</span></label>
-					<label class="segment__opt"><input type="radio" name="meine-richtung" value="rueck"><span id="meine-label-rueck">Hamburg &rarr; <?= nb_e($name) ?></span></label>
-				</div>
-				<div class="meine__suche">
-					<label class="visually-hidden" for="meine-suche">Zug suchen</label>
-					<input id="meine-suche" class="meine__eingabe" type="search" placeholder="Abfahrt suchen, z. B. 8:13" autocomplete="off" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="meine-vorschlaege">
-					<ul class="meine__vorschlaege" id="meine-vorschlaege" role="listbox" aria-label="Passende Z&uuml;ge" hidden></ul>
-				</div>
+		<div class="pend__leer" id="pendeln-leer">
+			<p class="pend__lead">Einmal deine Z&uuml;ge w&auml;hlen. Danach meldet sich die Seite nur, wenn bei ihnen etwas nicht stimmt.</p>
+			<div class="pend__tag">
+				<h3>Dein Pendeltag</h3>
+				<ol>
+					<li><span class="pend__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.8V3h-3v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg></span><div><b>Ab einer Stunde vorher</b><span>Push, wenn dein Zug sp&auml;ter kommt, ausf&auml;llt oder das Gleis wechselt.</span></div></li>
+					<li><span class="pend__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c-4 0-8 .5-8 4v9.5A3.5 3.5 0 0 0 7.5 19L6 20.5v.5h2l2-2h4l2 2h2v-.5L16.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-4-4-8-4ZM7.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3ZM18 10H6V6h12v4Z"/></svg></span><div><b>Auf der Startseite</b><span>Deine Z&uuml;ge stehen markiert in der Tafel.</span></div></li>
+					<li><span class="pend__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg></span><div><b>Unterwegs</b><span>&bdquo;Meine Fahrt&ldquo; zeigt die Ankunft live bis zum Ziel.</span></div></li>
+				</ol>
 			</div>
-			<ul class="meine__liste" id="meine-zuege-liste"></ul>
-			<p class="meine__leer-hinweis" id="meine-leer">Noch kein Zug gemerkt.</p>
-			<p class="meine__hinweis" id="meine-hinweis" hidden></p>
+			<button type="button" class="pend__start" data-zug-waehlen="hin">Hinfahrt w&auml;hlen</button>
 		</div>
-	</section>
 
-	<section id="benachrichtigungen" class="section" aria-labelledby="benachrichtigungen-h">
-		<div class="card einst">
-			<h2 id="benachrichtigungen-h" class="einst__label">Benachrichtigungen</h2>
-			<label class="einst__zeile einst__zeile--schalter" for="notify-on">
-				<span class="einst__text">Auf diesem Ger&auml;t<small class="einst__hinweis" id="notify-hint" hidden></small><small class="einst__hinweis" id="notify-push-hint" hidden></small></span>
+		<div class="pend__zuege" id="pendeln-zuege">
+			<div class="pend__richtung"><span class="pend__richtung-name">Hin</span><ul class="pend__liste" id="meine-hin"></ul></div>
+			<div class="pend__richtung"><span class="pend__richtung-name">Zur&uuml;ck</span><ul class="pend__liste" id="meine-rueck"></ul></div>
+			<label class="einst__zeile einst__zeile--schalter pend__push" for="notify-on">
+				<span class="einst__text"><b>Bescheid geben</b><small class="einst__hinweis">Push bei Versp&auml;tung, Ausfall oder Gleiswechsel, ab einer Stunde vorher</small><small class="einst__hinweis" id="notify-hint" hidden></small><small class="einst__hinweis" id="notify-push-hint" hidden></small></span>
 				<span class="schalter"><input type="checkbox" id="notify-on" role="switch"><span class="schalter__knopf" aria-hidden="true"></span></span>
 			</label>
-			<div class="einst__zeile einst__zeile--stapel" id="notify-was">
-				<span class="einst__text" id="notify-was-label">Was</span>
-				<div class="segment" role="radiogroup" aria-labelledby="notify-was-label">
-					<label class="segment__opt"><input type="radio" name="notify-was" value="alles"><span>Alles</span></label>
-					<label class="segment__opt"><input type="radio" name="notify-was" value="nur"><span>Nur meine Z&uuml;ge</span></label>
-				</div>
-				<p class="einst__erklaerung" id="notify-was-text"></p>
-			</div>
-			<div class="einst__zeile einst__zeile--stapel" id="notify-wann">
-				<span class="einst__text" id="notify-wann-label">Wann</span>
-				<div class="segment" role="radiogroup" aria-labelledby="notify-wann-label">
-					<label class="segment__opt"><input type="radio" name="notify-zeit" value="pendel"><span>Pendelzeiten</span></label>
-					<label class="segment__opt"><input type="radio" name="notify-zeit" value="immer"><span>Immer</span></label>
-				</div>
-				<p class="einst__erklaerung" id="notify-wann-text"></p>
-			</div>
-			<details class="installieren" id="installieren">
-				<summary>So kommt die Seite auf den Home-Bildschirm</summary>
-				<div class="installieren__wege">
-					<div>
-						<h3>iPhone und iPad (Safari)</h3>
-						<ol>
-							<li>Unten auf <strong>&bull;&bull;&bull;</strong> (iOS 26) oder <span class="installieren__icon" aria-label="Teilen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.5 7l-1.4 1.4L13 6.3V15h-2V6.3L8.9 8.4 7.5 7 12 2.5ZM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1Z"/></svg></span> <strong>Teilen</strong> tippen, bei &bull;&bull;&bull; danach <strong>Teilen</strong>.</li>
-							<li>Etwas nach unten scrollen und <span class="installieren__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v14h14V5H5Zm6 3h2v3h3v2h-3v3h-2v-3H8v-2h3V8Z"/></svg></span> <strong>Zum Home-Bildschirm</strong> w&auml;hlen.</li>
-							<li><strong>Als Web-App &ouml;ffnen</strong> anlassen und oben rechts <strong>Hinzuf&uuml;gen</strong> tippen.</li>
-							<li>Die Seite ab jetzt &uuml;ber das Symbol <strong>Bahn Pinneberg</strong> &ouml;ffnen und hier die Benachrichtigungen einschalten. Im Safari-Tab geht das auf dem iPhone nicht.</li>
-						</ol>
-					</div>
-					<div>
-						<h3>Android (Chrome)</h3>
-						<ol>
-							<li>Oben rechts auf das Men&uuml; <strong>&#8942;</strong> tippen.</li>
-							<li><strong>App installieren</strong> oder <strong>Zum Startbildschirm hinzuf&uuml;gen</strong> w&auml;hlen.</li>
-							<li>Benachrichtigungen gehen auch ohne Installation, die App startet aber schneller und im Vollbild.</li>
-						</ol>
-					</div>
-				</div>
-			</details>
+			<p class="pend__ios" id="pendeln-ios" hidden>Auf dem iPhone kommen Push-Nachrichten nur, wenn die Seite als App auf dem Home-Bildschirm liegt. <button type="button" class="pend__link" data-app-anleitung>So geht&rsquo;s</button></p>
 		</div>
 	</section>
 
-	<section id="darstellung" class="section" aria-labelledby="darstellung-h">
-		<div class="card einst">
-			<h2 id="darstellung-h" class="einst__label">Darstellung</h2>
-			<div class="einst__zeile einst__zeile--stapel">
+	<div class="pend__seite">
+		<section class="card einst" aria-labelledby="weiteres-h">
+			<h2 id="weiteres-h" class="pend__titel">Weiteres</h2>
+			<label class="einst__zeile einst__zeile--schalter" for="notify-alles">
+				<span class="einst__text">Auch St&ouml;rungen und Eilmeldungen<small class="einst__hinweis" id="notify-alles-text">Werktags zu Pendelzeiten, nicht nachts</small></span>
+				<span class="schalter"><input type="checkbox" id="notify-alles" role="switch"><span class="schalter__knopf" aria-hidden="true"></span></span>
+			</label>
+			<div class="einst__zeile">
 				<span class="einst__text" id="theme-wahl-label">Design</span>
-				<div class="segment" role="radiogroup" aria-labelledby="theme-wahl-label">
+				<div class="segment segment--klein" role="radiogroup" aria-labelledby="theme-wahl-label">
 					<label class="segment__opt"><input type="radio" name="theme-wahl" value="system"><span>Wie Ger&auml;t</span></label>
 					<label class="segment__opt"><input type="radio" name="theme-wahl" value="light"><span>Hell</span></label>
 					<label class="segment__opt"><input type="radio" name="theme-wahl" value="dark"><span>Dunkel</span></label>
 				</div>
 			</div>
-		</div>
-	</section>
+			<button type="button" class="einst__zeile einst__zeile--knopf" id="app-zeile" data-app-anleitung>
+				<span class="einst__text">Als App auf den Home-Bildschirm</span><span class="pend__pfeil" aria-hidden="true">&rsaquo;</span>
+			</button>
+		</section>
+		<p class="einst__fuss">Alles bleibt in diesem Browser, ohne Konto. <button type="button" class="einst__loeschen" id="daten-loeschen">Alles l&ouml;schen</button></p>
+	</div>
+	</div>
 
-	<p class="einst__fuss">Alles liegt nur in diesem Browser und f&uuml;r Push-Nachrichten am Abo. <button type="button" class="einst__loeschen" id="daten-loeschen">Alles l&ouml;schen</button></p>
+	<dialog class="app-sheet zug-sheet" id="zug-sheet" aria-labelledby="zug-sheet-titel">
+		<div class="app-sheet__griff" aria-hidden="true"></div>
+		<h2 class="app-sheet__titel" id="zug-sheet-titel" tabindex="-1" autofocus></h2>
+		<p class="app-sheet__text" id="zug-sheet-text"></p>
+		<div id="zug-sheet-waehlen">
+			<label class="visually-hidden" for="meine-suche">Zug suchen</label>
+			<input id="meine-suche" class="meine__eingabe" type="search" placeholder="Uhrzeit oder Linie, z. B. 7:43" autocomplete="off" enterkeyhint="search">
+			<ul class="zug-sheet__liste" id="meine-vorschlaege" aria-label="Z&uuml;ge"></ul>
+		</div>
+		<div id="zug-sheet-bearbeiten" hidden>
+			<p class="zug-sheet__label">An diesen Tagen</p>
+			<div class="meine__tage" id="zug-sheet-tage" role="group" aria-label="Wochentage"></div>
+			<button type="button" class="zug-sheet__weg" id="zug-sheet-weg">Zug entfernen</button>
+		</div>
+		<button type="button" class="app-sheet__ok" id="zug-sheet-zu">Fertig</button>
+	</dialog>
+
+	<dialog class="app-sheet" id="app-anleitung" aria-labelledby="app-anleitung-titel">
+		<div class="app-sheet__griff" aria-hidden="true"></div>
+		<h2 class="app-sheet__titel" id="app-anleitung-titel" tabindex="-1" autofocus>Als App auf den Home-Bildschirm</h2>
+		<p class="app-sheet__text">Startet im Vollbild, zeigt offline den letzten Stand und meldet sich per Push. Auf dem iPhone geht Push nur so.</p>
+		<h3 class="zug-sheet__label">iPhone und iPad (Safari)</h3>
+		<ol class="app-sheet__schritte">
+			<li><span>Unten auf <span class="app-sheet__sym">&bull;&bull;&bull;</span> oder <span class="app-sheet__sym"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 16.5 7l-1.4 1.4L13 6.3V15h-2V6.3L8.9 8.4 7.5 7 12 2.5ZM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1Z"/></svg></span> <b>Teilen</b> tippen</span></li>
+			<li><span><b>Zum Home-Bildschirm</b> w&auml;hlen</span></li>
+			<li><span><b>Als Web-App &ouml;ffnen</b> anlassen, <b>Hinzuf&uuml;gen</b></span></li>
+			<li><span>Ab jetzt &uuml;ber <b>Bahn Pinneberg</b> &ouml;ffnen</span></li>
+		</ol>
+		<h3 class="zug-sheet__label">Android (Chrome)</h3>
+		<ol class="app-sheet__schritte">
+			<li><span>Oben rechts auf <span class="app-sheet__sym">&#8942;</span> tippen</span></li>
+			<li><span><b>App installieren</b> w&auml;hlen</span></li>
+		</ol>
+		<button type="button" class="app-sheet__ok" data-sheet-zu>Verstanden</button>
+	</dialog>
 </main>
 
 <?php $current = 'einstellungen'; require __DIR__ . '/../inc/footer.php'; ?>
