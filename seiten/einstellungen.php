@@ -37,9 +37,7 @@ $description = 'Meine Züge und Benachrichtigungen für Bahn-Pinneberg.de: Push-
 <?= nb_theme_head() ?>
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
-<link rel="manifest" href="<?= $root ?>manifest.webmanifest">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bahn Pinneberg">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <?php require __DIR__ . '/../inc/analytics.php'; ?>
 </head>

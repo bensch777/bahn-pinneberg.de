@@ -86,6 +86,7 @@ if (!$gefunden) {
 <meta property="og:image:height" content="630">
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <?php if ($jsonLd): ?>
 <script type="application/ld+json"><?= json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>

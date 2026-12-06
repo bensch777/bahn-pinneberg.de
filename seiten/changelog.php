@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-12-06', [
+        ['Ohne Netz: der letzte Stand statt Fehlerseite', 'Im Funkloch, im Tunnel oder im Flugmodus zeigt die Seite jetzt den zuletzt geladenen Stand, auch wenn sie gerade erst geöffnet wird, etwa vom Home-Bildschirm. Oben und über den Zügen steht dann „Offline · Stand 07:12 Uhr“, schon abgefahrene Züge fallen weg. Sobald das Netz wieder da ist, lädt die Seite von selbst nach. Seiten, die noch nie geöffnet wurden, sagen kurz, dass sie offline nicht da sind. Außerdem lässt sich die Seite jetzt von jeder Unterseite aus als App zum Home-Bildschirm hinzufügen, bisher ging das richtig nur von der Startseite.'],
+    ]],
     ['2026-12-01', [
         ['Keine Züge „ab Pinneberg“ mehr unter Von Hamburg', 'Züge, die regulär erst in Pinneberg beginnen, standen seit Oktober mit dem Chip „ab Pinneberg“ in der Liste ab Hamburg, obwohl man sie von dort nur mit der S-Bahn erreicht. Seit Start und Ziel frei wählbar sind, braucht es diesen Umweg nicht mehr: Unter „Von Hamburg“ stehen nur Züge, die in Hamburg abfahren, die Pinneberger Starter zeigt „Von Pinneberg“.'],
     ]],
@@ -221,6 +224,7 @@ function nb_datum($iso)
 <meta property="og:image:height" content="630">
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <script type="application/ld+json"><?= json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php require __DIR__ . '/../inc/analytics.php'; ?>

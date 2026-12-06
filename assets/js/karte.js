@@ -41,7 +41,7 @@
 	var strecke = lesen('karte-strecke') || { stationen: {}, kanten: [], ansichten: {}, linien: {} };
 	var endpoint = app.getAttribute('data-endpoint');
 	// fehler: der letzte Abruf ist gescheitert oder der Monitor hat nicht geantwortet
-	var state = { zuege: [], fetchedAt: null, ok: false, fehler: false };
+	var state = { zuege: [], fetchedAt: null, ok: false, fehler: false, offline: false };
 
 	/* ---------- Hilfen ---------- */
 
@@ -625,7 +625,9 @@
 		el.classList.toggle('is-busy', laedt);
 		el.classList.toggle('is-stale', problem && !laedt);
 		el.classList.toggle('is-empty', problem && laedt);
-		text.textContent = !problem ? '' : laedt ? 'Daten werden geladen …' : 'Stand ' + uhr(state.fetchedAt) + ' Uhr, Stationsmonitor gerade nicht erreichbar';
+		text.textContent = !problem ? '' : laedt ? 'Daten werden geladen …'
+			: state.offline ? 'Offline · Stand ' + uhr(state.fetchedAt) + ' Uhr'
+			: 'Stand ' + uhr(state.fetchedAt) + ' Uhr, Stationsmonitor gerade nicht erreichbar';
 		el.title = problem ? 'Antippen zum Aktualisieren' : '';
 	}
 
@@ -668,7 +670,8 @@
 			fehlversuche = 0;
 			return;
 		}
-		if (fehlversuche < WIEDERHOLEN_MS.length) {
+		// Offline hilft kein Nachfassen; das Ereignis online weckt die Karte wieder
+		if (fehlversuche < WIEDERHOLEN_MS.length && !state.offline) {
 			var warte = WIEDERHOLEN_MS[fehlversuche++];
 			wiederholung = setTimeout(function () { wiederholung = null; refresh(); }, warte);
 		}
@@ -682,9 +685,13 @@
 		var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, TIMEOUT_MS);
 		kopfSchreiben();
 		fetch(endpoint, { cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: ctrl ? ctrl.signal : undefined })
-			.then(function (r) { return r.ok ? r.json() : { ok: false }; })
-			.then(function (daten) { if (nr === abruf) uebernehmen(daten); })
-			.catch(function () { if (nr === abruf) { state.ok = false; state.fehler = true; } })
+			.then(function (r) {
+				// Ohne Netz kommt der letzte Stand vom Service Worker (sw.js), gekennzeichnet
+				var alt = r.headers.get('X-NB-Offline') === '1';
+				return (r.ok ? r.json() : Promise.resolve({ ok: false })).then(function (d) { if (alt && d) d.ok = false; return { daten: d, alt: alt }; });
+			})
+			.then(function (x) { if (nr === abruf) { state.offline = x.alt; uebernehmen(x.daten); } })
+			.catch(function () { if (nr === abruf) { state.ok = false; state.fehler = true; state.offline = navigator.onLine === false; } })
 			.then(function () {
 				clearTimeout(timer);
 				if (nr !== abruf) return;

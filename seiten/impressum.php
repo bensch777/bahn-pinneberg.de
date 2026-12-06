@@ -52,6 +52,7 @@ $description = 'Anbieterkennzeichnung und Datenschutzerklärung von Bahn-Pinnebe
 <meta property="og:description" content="<?= nb_e($description) ?>">
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <?php require __DIR__ . '/../inc/analytics.php'; ?>
 </head>
@@ -105,6 +106,7 @@ $description = 'Anbieterkennzeichnung und Datenschutzerklärung von Bahn-Pinnebe
 
 			<h2>Einstellungen im Browser</h2>
 			<p>Heimatbahnhof, Benachrichtigungseinstellungen, Ihre eigenen Pendlermeldungen werden ausschlie&szlig;lich im lokalen Speicher Ihres Browsers (localStorage) abgelegt. Das ist f&uuml;r die von Ihnen gew&uuml;nschte Funktion unbedingt erforderlich (&sect; 25 Abs. 2 Nr. 2 TDDDG). Wenn Sie Benachrichtigungen einschalten, geht der Heimatbahnhof au&szlig;erdem an den Server dieser Seite (siehe unten). Alles Weitere bleibt in Ihrem Browser und l&auml;sst sich &uuml;ber dessen Einstellungen l&ouml;schen.</p>
+			<p>Damit die Seite auch ohne Netz den letzten Stand zeigt, legt ein Service Worker eine Kopie der zuletzt geladenen Seiten, Dateien und Abfahrtsdaten im Cache-Speicher Ihres Browsers ab. Darin stehen nur &ouml;ffentliche Inhalte dieser Seite, keine Angaben zu Ihnen; es geht dabei nichts an den Server. Auch das ist f&uuml;r die gew&uuml;nschte Funktion unbedingt erforderlich (&sect; 25 Abs. 2 Nr. 2 TDDDG). &bdquo;Alles l&ouml;schen&ldquo; in den Einstellungen leert diesen Speicher mit.</p>
 
 			<h2>Benachrichtigungen (Web Push)</h2>
 			<p>Wenn Sie Benachrichtigungen einschalten, richtet Ihr Browser ein Push-Abo beim Push-Dienst seines Herstellers ein (z. B. Google f&uuml;r Chrome, Apple f&uuml;r Safari, Mozilla f&uuml;r Firefox). Auf dem Server dieser Seite werden dazu die Abo-Adresse, die vom Browser erzeugten Verschl&uuml;sselungsschl&uuml;ssel, Ihr gew&auml;hlter Heimatbahnhof, die Zeitregel und, falls Sie unter &bdquo;Meine Z&uuml;ge&ldquo; Z&uuml;ge merken, diese Z&uuml;ge (Bahnhof, Richtung, Zugnummer, Abfahrtszeit, Wochentage) gespeichert, sonst nichts; Name oder E-Mail-Adresse werden nicht erhoben. Diese Angaben bleiben gespeichert, bis Sie das Abo beenden. Nachrichten werden Ende-zu-Ende verschl&uuml;sselt an den Push-Dienst &uuml;bergeben, der nur die Abo-Adresse kennt. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), die Sie jederzeit unter Einstellungen oder in den Browser-Einstellungen widerrufen; das Abo wird dann gel&ouml;scht, nicht mehr erreichbare Abos l&ouml;schen wir automatisch.</p>

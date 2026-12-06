@@ -18,6 +18,13 @@
 	var ALT_MS = 2 * 60 * 1000;            // ab dann zeigt ein laufendes Nachladen "Daten werden geladen"
 
 	/**
+	 * Ohne Netz liefert der Service Worker (sw.js) den letzten Stand aus seinem Cache und
+	 * setzt dazu den Kopf X-NB-Offline. Dann steht "Offline · Stand 07:12 Uhr" auf der Seite.
+	 */
+	var offline = false;
+	function ausCache(res) { return !!res && !!res.headers && res.headers.get('X-NB-Offline') === '1'; }
+
+	/**
 	 * fetch mit Timeout. iOS friert die Home-Screen-App im Hintergrund ein; ein Abruf, der
 	 * dabei unterwegs war, meldet sich unter Umstaenden nie wieder. Ohne Abbruch bliebe
 	 * dann alles haengen, was auf ihn wartet (Drehpfeil, Fahrplansuche).
@@ -276,13 +283,17 @@
 		}
 		// Eine Zeitangabe fuer die ganze Seite: der juengere Stand von Lagebild und Abfahrten
 		var abf = departuresState.last;
-		var abfMs = abf && abf.ok && abf.fetched_at ? Date.parse(abf.fetched_at) : NaN;
+		var abfMs = abf && (abf.ok || offline) && abf.fetched_at ? Date.parse(abf.fetched_at) : NaN;
 		var latest = isNaN(abfMs) ? received : Math.max(received, abfMs);
 		var stale = Date.now() - received > STALE_MS;
 		if (stale) box.classList.add('is-stale');
 		box.appendChild(el('span', { class: 'dot' }));
 		var text = 'Aktualisiert ' + relTime(latest);
 		if (stale) text += ', Störungsdaten veraltet (Stand ' + fmtDateTime(state.data.received_at) + ')';
+		if (offline) {
+			box.classList.add('is-stale');
+			text = 'Offline · Stand ' + fmtStand(latest);
+		}
 		// Beim Nachladen eines alten Stands (etwa nach dem Zurueckholen der App) nicht mit
 		// "veraltet" erschrecken, sondern sagen, was gerade passiert
 		if (busy && Date.now() - latest > ALT_MS) {
@@ -293,6 +304,12 @@
 		box.appendChild(document.createTextNode(text));
 		box.appendChild(refreshIcon());
 		box.appendChild(el('span', { class: 'visually-hidden', text: ', jetzt aktualisieren' }));
+	}
+
+	/** Uhrzeit eines Stands, aelter als heute mit Datum. */
+	function fmtStand(ms) {
+		var iso = new Date(ms).toISOString();
+		return tagKey(ms) === tagKey(Date.now()) ? fmtClock(iso) + ' Uhr' : fmtDateTime(iso);
 	}
 
 	/** Kreispfeil hinter der Zeitangabe: zeigt, dass ein Tipp nachlaedt, und dreht sich dabei. */
@@ -1170,7 +1187,7 @@
 
 		// Den Stand zeigt die Kopfzeile fuer die ganze Seite; hier steht nur, wenn etwas fehlt
 		if (sub) {
-			if (!result) sub.textContent = '';
+			if (!result || offline) sub.textContent = ''; // offline sagt es die Zeile ueber den Zuegen
 			else if (!ok && result.fetched_at) sub.textContent = 'Keine aktuellen Daten, letzter Stand ' + fmtClock(result.fetched_at) + ' Uhr';
 			else if (!ok) sub.textContent = 'Keine aktuellen Daten';
 			else sub.textContent = '';
@@ -1182,7 +1199,7 @@
 				var list = b.querySelector('.board__list');
 				if (!result) { skelettZeilen(list); return; }
 				clear(list);
-				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine Daten.' })]));
+				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: offline ? 'Offline, noch kein Stand gespeichert.' : 'Keine Daten.' })]));
 			});
 			return;
 		}
@@ -1202,13 +1219,15 @@
 			});
 			if (regio && regio[key] && regio[key].length) deps = mischeRegio(deps, regio[key]);
 			deps = hamburgFilter(deps, key);
+			// Alter Stand (offline, Monitor weg): schon abgefahrene Zuege nicht mehr zeigen
+			if (!ok) deps = deps.filter(function (d) { var t = Date.parse(d.zeit || d.zeit_plan || ''); return isNaN(t) || t > Date.now() - 60000; });
 			clear(list);
 			if (result.direkt === false) {
 				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine direkte Verbindung, Umstieg in Elmshorn.' })]));
 				return;
 			}
 			if (!deps.length) {
-				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: 'Keine Abfahrt in den nächsten zwei Stunden.' })]));
+				list.appendChild(el('li', {}, [el('p', { class: 'board__empty', text: ok ? 'Keine Abfahrt in den nächsten zwei Stunden.' : 'Kein aktueller Stand. Sobald das Netz wieder da ist, kommen die Züge.' })]));
 				return;
 			}
 			var nextMarked = false;
@@ -1331,7 +1350,8 @@
 		}
 		clear(p);
 		if (!result || !result.fetched_at) return;
-		p.appendChild(el('span', { text: 'Stand ' + fmtClock(result.fetched_at) + ' Uhr' }));
+		p.classList.toggle('abf-stand--offline', offline);
+		p.appendChild(el('span', { text: (offline ? 'Offline · ' : '') + 'Stand ' + fmtStand(Date.parse(result.fetched_at)) }));
 		var btn = el('button', { type: 'button', class: 'abf-stand__knopf' + (laedtGerade() ? ' is-busy' : '') }, [refreshIcon(), 'Aktualisieren']);
 		btn.addEventListener('click', nachladen);
 		p.appendChild(btn);
@@ -1994,17 +2014,21 @@
 		var url = urls.abfahrten + '?bhf=' + encodeURIComponent(bhf) + (nach ? '&nach=' + encodeURIComponent(nach) : '');
 		refreshRegio();
 		var nr = ++departuresState.abruf;
+		var alt = false;
 		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
-			.then(function (res) { return res.json(); })
+			.then(function (res) { alt = ausCache(res); return res.json(); })
 			.then(function (result) {
 				// inzwischen umgestellt oder neuer Abruf unterwegs: Antwort ist veraltet
 				if (bhf !== routeState.l || nach !== (istStrecke() ? routeState.o : '') || nr !== departuresState.abruf) return;
+				offline = alt;
+				if (alt && result) result.ok = false;
 				departuresState.last = result;
 				renderDepartures(result);
 				wegAnwenden(); // laedt bei Ausfall oder grosser Verspaetung zum Melden ein
 			})
 			.catch(function () {
 				if (nr !== departuresState.abruf) return;
+				if (navigator.onLine === false) offline = true;
 				if (departuresState.last) {
 					departuresState.last.ok = false;
 					renderDepartures(departuresState.last);
@@ -3054,7 +3078,9 @@
 					// auch die gemerkte Richtung der Abfahrtstafel (sessionStorage)
 					Object.keys(window.sessionStorage).forEach(function (k) { if (k.indexOf('nordbahn.') === 0) window.sessionStorage.removeItem(k); });
 				} catch (e) { /* privater Modus */ }
-				window.location.reload();
+				// und den letzten Stand fuer offline (Service Worker)
+				var weg = window.caches ? caches.keys().then(function (n) { return Promise.all(n.filter(function (k) { return k.indexOf('nb-') === 0; }).map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+				weg.catch(function () {}).then(function () { window.location.reload(); });
 			});
 		});
 	}
@@ -3080,7 +3106,7 @@
 		var app = document.getElementById('app');
 		var url = urls.data;
 		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
-			.then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); })
+			.then(function (res) { if (!res.ok) throw new Error(res.status); if (ausCache(res)) throw new Error('offline'); return res.json(); })
 			.then(function (data) {
 				if (!data || !data.received_at) return;
 				if (state.data && state.data.received_at === data.received_at) {
@@ -3119,7 +3145,7 @@
 		wegAnwenden();
 		setInterval(refresh, REFRESH_MS);
 		setInterval(renderFreshness, 60000);
-		setInterval(function () { if (!document.hidden) window.location.reload(); }, RELOAD_MS);
+		setInterval(function () { if (!document.hidden && !offline && navigator.onLine !== false) window.location.reload(); }, RELOAD_MS);
 		document.documentElement.classList.add('js');
 		initRichtung();
 		orderBoards();

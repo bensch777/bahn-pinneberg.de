@@ -32,6 +32,7 @@ $description = 'Nutzungsbedingungen von Bahn-Pinneberg.de für Website, Datensch
 <?= nb_theme_head() ?>
 <link rel="icon" type="image/png" sizes="64x64" href="<?= $root ?>assets/icons/icon-64.png">
 <link rel="apple-touch-icon" href="<?= $root ?>assets/icons/icon-180.png?v=2">
+<?= nb_app_head($root) ?>
 <link rel="stylesheet" href="<?= $root ?>assets/css/dashboard.css?v=<?= $assetVersion ?>">
 <?php require __DIR__ . '/../inc/analytics.php'; ?>
 </head>
