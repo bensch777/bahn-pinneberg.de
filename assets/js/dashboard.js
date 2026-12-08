@@ -334,18 +334,22 @@
 		rest.hidden = text === '';
 	}
 
-	var EIL_AKUT_MS = 4 * 3600 * 1000;   // so lange gilt eine Eilmeldung hoechstens als akut
+	var EIL_AKUT_MS = 4 * 3600 * 1000;   // ohne verlaessliche Live-Liste gilt eine Eilmeldung so lange als akut
+	var EIL_LISTE_GILT_MS = 2 * 3600 * 1000; // so alt darf die Live-Liste sein (wie NB_EIL_LISTE_GILT_S)
 	var EIL_HINWEIS_MS = 12 * 3600 * 1000; // bis dahin nennt die gruene Karte "Letzte vor …" (wie NB_EIL_HINWEIS_S)
 
 	/**
-	 * Akut (wie nb_eil_akut): juenger als vier Stunden und noch auf nordbahn.de. Was die
-	 * Nordbahn entfernt hat, ist erledigt; war nordbahn.de nicht lesbar, zaehlt nur das Alter.
+	 * Akut (wie nb_eil_akut): solange sie auf nordbahn.de steht, egal wie alt. Das gilt, solange
+	 * die Live-Liste hoechstens zwei Stunden alt ist (bei Aussetzern der gehaltene Stand
+	 * eilmeldungen_stand); sonst zaehlt ersatzweise das Alter der Meldung.
 	 */
 	function eilAkut(it, now) {
-		var ms = isNaN(it.stand) ? it.ms : it.stand;
-		if (ms < now - EIL_AKUT_MS) return false;
 		var data = state.data;
-		return it.live || !(data && data.quellen && data.quellen.nordbahn_ok);
+		var standIso = data && data.quellen && data.quellen.nordbahn_ok ? data.received_at : data && data.eilmeldungen_stand;
+		var stand = standIso ? Date.parse(standIso) : NaN;
+		if (!isNaN(stand) && now - stand <= EIL_LISTE_GILT_MS) return !!it.live;
+		var ms = isNaN(it.stand) ? it.ms : it.stand;
+		return ms >= now - EIL_AKUT_MS;
 	}
 
 	/**
