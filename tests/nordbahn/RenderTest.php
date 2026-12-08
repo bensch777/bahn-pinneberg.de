@@ -515,9 +515,11 @@ function test_meldungen_tabs_und_kopf()
     t_contains('<a class="site-nav__link" href="../news/" aria-current="page">Meldungen</a>', $kopf, 'Meldungen aktiv auf Unterseiten');
     t_contains('<a class="site-nav__link" href="../news/" aria-current="page">Meldungen</a>', nb_render_kopf('../', 'aktuell'), 'Meldungen aktiv auf /aktuell/');
 
-    // Lagekarten sind reine Anzeige: kein Link, auch nicht bei Infrastruktur und Eilmeldungen
+    // Ohne Link ist die Lagekarte reine Anzeige
     $karte = nb_render_status_card('status-eil', ['level' => 'warn', 'title' => 'Eilmeldung vor 2 Std.', 'detail' => 'Streckensperrung <Elmshorn>']);
     t_eq('<div class="card status status--warn" id="status-eil" data-ssr><div class="status__icon" aria-hidden="true"></div><h2 class="status__title">Eilmeldung vor 2 Std.<small>Streckensperrung &lt;Elmshorn&gt;</small></h2></div>', $karte, 'Lagekarte als div ohne Link');
+    $karte = nb_render_status_card('status-eil', ['level' => 'alert', 'title' => 'Eilmeldung vor 21 Min.', 'detail' => 'Umleitung', 'link' => './eilmeldung/em-1/umleitung/']);
+    t_eq('<div class="card status status--alert status--link" id="status-eil" data-ssr><div class="status__icon" aria-hidden="true"></div><h2 class="status__title"><a class="status__link" href="./eilmeldung/em-1/umleitung/">Eilmeldung vor 21 Min.</a><small>Umleitung</small></h2></div>', $karte, 'Lagekarte mit Link zur Meldung');
     t_contains('<div class="card status status--ok" id="status-betrieb" data-ssr hidden>', nb_render_status_card('status-betrieb', ['level' => 'ok', 'title' => 'ok', 'detail' => ''], true), 'versteckte Lagekarte');
     t_contains('<a class="nav-menu__link nav-menu__link--klein" href="../faq/">', $kopf, 'FAQ im Handy-Menue');
     t_contains('href="../">Start</a>', $kopf, 'Link zur Startseite');
@@ -552,6 +554,20 @@ function test_status_infra_nennt_die_stoerung()
     t_eq('Signalstörung bei Tornesch · Weichenstörung – Elmshorn · 1 weitere', nb_status_infra($data, $jetzt)['detail'], 'eine weitere');
     $data['stoerungen'] = [];
     t_eq(['level' => 'ok', 'title' => 'Keine Infrastrukturstörung', 'detail' => ''], nb_status_infra($data, $jetzt), 'ohne Stoerung unveraendert');
+}
+
+function test_status_infra_link()
+{
+    nb_root('./');
+    $st = ['key' => 'BZI_1', 'titel' => 'Störung an Signalanlagen', 'ki_titel' => 'Signalstörung bei Tornesch', 'einschraenkung' => 'mittel', 'wirkungen' => ['Verspätungen'], 'ki_folgen' => 'verspaetungen'];
+    $hinweis = ['key' => 'BZI_2', 'titel' => 'Hinweis', 'ki_folgen' => 'keine'];
+    $data = ['received_at' => T_NOW, 'quellen' => ['strecken_info_ok' => true], 'stoerungen' => [$st, $hinweis]];
+    t_eq('./stoerung/BZI_1/signalstoerung-bei-tornesch/', nb_status_infra_link($data), 'eine Stoerung: ihre Seite, Hinweis zaehlt nicht');
+    $data['stoerungen'] = [$st, ['key' => 'BZI_3'] + $st];
+    t_eq('./aktuell/', nb_status_infra_link($data), 'mehrere: Liste Aktiv');
+    $data['stoerungen'] = [$hinweis];
+    t_eq('', nb_status_infra_link($data), 'nur Hinweise: kein Link');
+    t_eq('', nb_status_infra_link([]), 'ohne Daten kein Link');
 }
 
 /** Alle section__title-Texte eines HTML-Schnipsels. */
@@ -823,11 +839,14 @@ function test_eilmeldung_nicht_mehr_auf_nordbahn_de_ist_erledigt()
     t_eq(['em-da'], $ids($data), 'von nordbahn.de entfernte Eilmeldung ist nicht mehr aktuell');
     $k = nb_status_eil($data, nb_items($data), $jetzt);
     t_eq('Eilmeldung vor 3 Std.', $k['title'], 'Lagekarte nennt die noch gelistete Meldung');
+    nb_root('./');
+    t_eq('./eilmeldung/em-da/rb61-zugausfall/', nb_status_eil_link($data, nb_items($data), $jetzt), 'Lagekarte fuehrt zur akuten Meldung');
 
     $data['eilmeldungen_live'] = [];
     t_eq([], $ids($data), 'nichts mehr gelistet: keine aktuelle Eilmeldung');
     $k = nb_status_eil($data, nb_items($data), $jetzt);
     t_eq(['ok', 'Keine akuten Eilmeldungen', 'Letzte vor 2 Std.'], [$k['level'], $k['title'], $k['detail']], 'Lagekarte gruen mit Hinweis');
+    t_eq('', nb_status_eil_link($data, nb_items($data), $jetzt), 'nichts akut: kein Link');
 
     $data['quellen']['nordbahn_ok'] = false;
     t_eq(['em-weg', 'em-da'], $ids($data), 'nordbahn.de nicht lesbar: nur das Alter zaehlt');

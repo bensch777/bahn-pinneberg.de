@@ -64,6 +64,9 @@ $cards = [
     'eil'     => nb_status_eil($data, $items),
     'betrieb' => nb_status_betrieb($abfHeimat = nb_read_abfahrten($heimat), nb_baufahrplan($data)),
 ];
+// Eilmeldung und Infrastruktur fuehren zur Meldung (die Karte "Nordbahn" bleibt reine Anzeige)
+$cards['eil']['link'] = nb_status_eil_link($data, $items);
+$cards['infra']['link'] = nb_status_infra_link($data);
 // S-Bahn S3 und HVV-Meldungen nur mit Zugang zur HVV-Schnittstelle (config.php). Karte und
 // Tafeln der S3 erscheinen nur, wenn die Nordbahn ausfaellt oder stark verspaetet ist
 // (nb_s3_noetig); die HVV-Meldungen laufen immer mit.

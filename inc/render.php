@@ -435,6 +435,47 @@ function nb_status_eil(array $data, array $items, $now = null)
     return ['level' => $now - $ts < 3600 ? 'alert' : 'warn', 'title' => 'Eilmeldung ' . nb_rel_time($ts), 'detail' => $akut['title']];
 }
 
+/**
+ * Ziel der Lagekarte "Eilmeldung": die Seite der akuten Eilmeldung (dieselbe, die
+ * nb_status_eil nennt). Ohne akute Meldung kein Link.
+ */
+function nb_status_eil_link(array $data, array $items, $now = null)
+{
+    $now = $now ?? time();
+    $akut = null;
+    foreach ($items as $it) {
+        if (nb_eil_akut($data, $it, $now)) {
+            $akut = $it;
+        }
+    }
+    if ($akut === null || ($akut['id'] ?? '') === '') {
+        return '';
+    }
+
+    return nb_link('eilmeldung', $akut['id'], $akut['title'] !== '' ? $akut['title'] : $akut['id']);
+}
+
+/**
+ * Ziel der Lagekarte "Infrastruktur": bei genau einer Stoerung deren Seite, bei
+ * mehreren die Liste unter Meldungen, Reiter "Aktiv". Hinweise ohne Folgen zaehlen
+ * nicht (wie nb_status_infra).
+ */
+function nb_status_infra_link(array $data)
+{
+    if (empty($data['received_at'])) {
+        return '';
+    }
+    $list = nb_stoerungen_teilen($data['stoerungen'] ?? [])['stoerungen'];
+    if (!$list) {
+        return '';
+    }
+    if (count($list) === 1 && ($list[0]['key'] ?? '') !== '') {
+        return nb_link('stoerung', $list[0]['key'], nb_stoerung_titel($list[0]));
+    }
+
+    return nb_root() . 'aktuell/';
+}
+
 /** Letzter Stand der Abfahrten fuer den Bahnhof, wenn er juenger als zehn Minuten ist. */
 function nb_read_abfahrten($heimat)
 {
@@ -690,16 +731,18 @@ function nb_overall_level(array $cards)
 }
 
 /**
- * Eine Lagekarte. Reine Anzeige, kein Link: die Einzelheiten stehen auf der Startseite
- * unter den Zuegen ("Aktuelle Meldungen"), alles Aktive unter Meldungen, Reiter "Aktiv".
+ * Eine Lagekarte. Mit $st['link'] fuehrt die ganze Karte zur Meldung (Eilmeldung oder
+ * Stoerung): der Link sitzt im Titel und deckt per ::after die Karte ab. Ohne Link
+ * reine Anzeige.
  */
 function nb_render_status_card($id, array $st, $versteckt = false)
 {
-    $html = '<div class="card status status--' . nb_e($st['level']) . '" id="' . nb_e($id) . '" data-ssr' . ($versteckt ? ' hidden' : '') . '>';
+    $link = (string) ($st['link'] ?? '');
+    $html = '<div class="card status status--' . nb_e($st['level']) . ($link !== '' ? ' status--link' : '') . '" id="' . nb_e($id) . '" data-ssr' . ($versteckt ? ' hidden' : '') . '>';
     // Statuspunkt, Farbe aus der Stufe (wie vor jeder Abfahrt)
     $html .= '<div class="status__icon" aria-hidden="true"></div>';
     // h2: die Lagekarten stehen direkt unter der h1, die Abschnitte darunter sind ebenfalls h2
-    $html .= '<h2 class="status__title">' . nb_e($st['title']);
+    $html .= '<h2 class="status__title">' . ($link !== '' ? '<a class="status__link" href="' . nb_e($link) . '">' . nb_e($st['title']) . '</a>' : nb_e($st['title']));
     if ($st['detail'] !== '') {
         $html .= '<small>' . nb_e($st['detail']) . '</small>';
     }

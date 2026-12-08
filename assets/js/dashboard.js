@@ -327,15 +327,18 @@
 
 	/* ---------- Lagebild ---------- */
 
-	/** Fuellt eine der drei Lagekarten: Stufe ok, warn, alert oder unknown, Titel, optionale Zweitzeile. */
-	function setStatus(id, level, title, detail) {
+	/**
+	 * Fuellt eine der drei Lagekarten: Stufe ok, warn, alert oder unknown, Titel, optionale
+	 * Zweitzeile und optionaler Link zur Meldung (wie nb_render_status_card: die ganze Karte klickbar).
+	 */
+	function setStatus(id, level, title, detail, link) {
 		var box = document.getElementById(id);
 		if (!box) return;
-		box.className = 'card status status--' + level;
+		box.className = 'card status status--' + level + (link ? ' status--link' : '');
 		clear(box);
 		// Statuspunkt, Farbe aus der Stufe (wie vor jeder Abfahrt)
 		box.appendChild(el('div', { class: 'status__icon', 'aria-hidden': 'true' }));
-		var h = el('h2', { class: 'status__title', text: title });
+		var h = el('h2', { class: 'status__title' }, [link ? el('a', { class: 'status__link', href: link, text: title }) : title]);
 		if (detail) h.appendChild(el('small', { text: detail }));
 		box.appendChild(h);
 		renderKompakt();
@@ -424,11 +427,13 @@
 			// hoechstens zwei Titel (wie nb_status_infra), ab der dritten "2 weitere"
 			wer = list.slice(0, 2).map(stoerungTitel).join(' · ') + (list.length > 2 ? ' · ' + plural(list.length - 2, 'weitere', 'weitere') : '');
 		}
+		// Ziel der Karte (wie nb_status_infra_link): eine Stoerung ihre Seite, mehrere die Liste "Aktiv"
+		var infraLink = list.length === 1 && list[0].key ? ereignisLink('stoerung', list[0].key, stoerungTitel(list[0])) : root() + 'aktuell/';
 		if (!hasData) setStatus('status-infra', 'unknown', 'Noch keine Daten');
 		else if (list.length === 0 && (ok || hinweise)) setStatus('status-infra', 'ok', 'Keine Infrastrukturstörung', hinweise ? plural(hinweise, 'Hinweis ohne Folgen', 'Hinweise ohne Folgen') : '');
 		else if (list.length === 0) setStatus('status-infra', 'unknown', 'Infrastrukturstörungen unbekannt');
-		else if (schwer === 0) setStatus('status-infra', 'warn', plural(list.length, 'leichte Infrastrukturstörung', 'leichte Infrastrukturstörungen'), wer);
-		else setStatus('status-infra', 'alert', plural(list.length, 'Infrastrukturstörung', 'Infrastrukturstörungen'), wer);
+		else if (schwer === 0) setStatus('status-infra', 'warn', plural(list.length, 'leichte Infrastrukturstörung', 'leichte Infrastrukturstörungen'), wer, infraLink);
+		else setStatus('status-infra', 'alert', plural(list.length, 'Infrastrukturstörung', 'Infrastrukturstörungen'), wer, infraLink);
 
 		// Karte 2: Eilmeldungen der Nordbahn, akut siehe eilAkut
 		var last = state.items.length ? state.items[state.items.length - 1] : null;
@@ -442,7 +447,8 @@
 			setStatus('status-eil', 'ok', 'Keine akuten Eilmeldungen', now - lastMs <= EIL_HINWEIS_MS ? 'Letzte ' + relTime(lastMs) : '');
 		} else {
 			var akutMs = isNaN(akut.stand) ? akut.ms : akut.stand;
-			setStatus('status-eil', now - akutMs < 3600 * 1000 ? 'alert' : 'warn', 'Eilmeldung ' + relTime(akutMs), akut.title);
+			setStatus('status-eil', now - akutMs < 3600 * 1000 ? 'alert' : 'warn', 'Eilmeldung ' + relTime(akutMs), akut.title,
+				akut.id ? ereignisLink('eilmeldung', akut.id, akut.title || akut.id) : '');
 		}
 
 		alertState.stoerungen = list.length;
