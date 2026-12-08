@@ -10,7 +10,10 @@ function test_pendler_regeln()
     t_eq(null, nb_pd_regeln('Durchsage: Personen im Gleis bei Tornesch, Weiterfahrt ca. 20 Min.'), 'normale Meldung');
     t_eq(null, nb_pd_regeln('RE7 um 7:42 ab Gleis 3, Zug 20123 hat Platz'), 'Uhrzeit und Zugnummer sind keine Telefonnummer');
     t_eq('zu_kurz', nb_pd_regeln('voll'), 'zu kurz');
-    t_eq('zu_lang', nb_pd_regeln(str_repeat('a', 201)), 'zu lang');
+    t_eq(null, nb_pd_regeln(str_repeat('a', NB_PD_MAX)), 'genau an der Grenze erlaubt');
+    t_eq('zu_lang', nb_pd_regeln(str_repeat('a', NB_PD_MAX + 1)), 'zu lang');
+    t_eq(500, NB_PD_MAX, 'Grenze wie MAX_TEXT in pendler.js');
+    t_eq('Hauptbahnhof Oberleitung', nb_pd_bereinigen("Haupt\u{00AD}bahn\u{00AD}hof\u{200B} Ober\u{00AD}leitung\u{FEFF}"), 'Bereinigen: unsichtbare Zeichen aus kopierten Texten raus');
     t_eq('link', nb_pd_regeln('Alles hier: https://example.org/info'), 'Link mit Schema');
     t_eq('link', nb_pd_regeln('Infos auf meinseite.de lesen'), 'Domain ohne Schema');
     t_eq('kontakt', nb_pd_regeln('Melde dich bei max@example.org bitte'), 'E-Mail-Adresse');
@@ -226,4 +229,57 @@ function test_pendler_bekannte_zuege()
     $post = ['aktion' => 'schreiben', 'thema' => 'lage', 'bhf' => 'STRECKE', 'zug' => '81234', 'text' => 'Zug steht vor Tornesch, Durchsage sagt 10 Min.'];
     $p = nb_pd_pruefen_schreiben($post, t_feedback_server(), $site, ['81234' => 'RB61 → Hamburg Hbf']);
     t_eq(['81234', 'RB61 → Hamburg Hbf'], [$p['daten']['zug'], $p['daten']['zug_text']], 'Zugname kommt vom Server, nicht aus der Anfrage');
+}
+
+function test_pendler_bearbeiten()
+{
+    $now = nb_ts(T_NOW);
+    $g = str_repeat('cd', 16);
+    list($d, $id) = nb_pd_anlegen([], t_pd_neu('bahnhof', 'Aufzug Gleis 2 ist kaputt seit heute'), 'k1', 'ip1', 'frei', $now);
+    list($d) = nb_pd_aktion($d, $id, 'stimmt', 'k2', 'ip2', '', $now + 60);
+    t_eq(null, nb_pd_bearbeiten_erlaubt($d, $id, $g, $now + 120), 'Verfasser darf');
+    t_eq(null, nb_pd_bearbeiten_erlaubt($d, $id, strtoupper($g), $now + 120), 'Geheimnis ohne Rücksicht auf Groß/klein');
+    t_eq('verboten', nb_pd_bearbeiten_erlaubt($d, $id, str_repeat('00', 16), $now + 120), 'fremdes Geheimnis');
+    t_eq('unbekannt', nb_pd_bearbeiten_erlaubt($d, 'ffffffffffff', $g, $now), 'unbekannte ID');
+    t_eq('zu_spaet', nb_pd_bearbeiten_erlaubt($d, $id, $g, $now + NB_PD_EDIT_FENSTER + 1), 'nach drei Stunden nicht mehr');
+
+    list($d2, $s) = nb_pd_bearbeiten($d, $id, 'Aufzug Gleis 2 ist kaputt, Rampe am Nordausgang nutzen', 'verfasser', $now + 300);
+    $o = nb_pd_oeffentlich($d2, $now + 310);
+    t_eq(['bearbeitet', 'Aufzug Gleis 2 ist kaputt, Rampe am Nordausgang nutzen', 0], [$s, $o[0]['text'], $o[0]['stimmt']], 'neuer Text, Bestätigungen für den alten verfallen');
+    t_eq(nb_pd_iso($now + 300), $o[0]['bearbeitet'], 'öffentlich als bearbeitet markiert');
+    t_eq('Aufzug Gleis 2 ist kaputt seit heute', $d2['meldungen'][0]['vorher'], 'alter Text bleibt für den Betreiber');
+    t_eq(null, nb_pd_oeffentlich($d, $now + 310)[0]['bearbeitet'], 'unbearbeitet: null');
+    t_eq('unveraendert', nb_pd_bearbeiten($d2, $id, 'Aufzug Gleis 2 ist kaputt, Rampe am Nordausgang nutzen', 'verfasser', $now + 400)[1], 'gleicher Text zählt nicht');
+
+    // Ohne KI-Urteil wartet der neue Text auf Freigabe
+    list($d3) = nb_pd_bearbeiten($d, $id, 'Aufzug Gleis 2 geht wieder, Danke', 'verfasser', $now + 300, 'wartet');
+    t_eq([], nb_pd_oeffentlich($d3, $now + 310), 'wartet: ausgeblendet');
+    t_eq('', nb_pd_bearbeiten_erlaubt($d3, $id, $g, $now + 320) ?? '', 'wartende Meldung bleibt bearbeitbar');
+
+    // Höchstens NB_PD_EDIT_MAX Änderungen
+    $dx = $d;
+    for ($i = 0; $i < NB_PD_EDIT_MAX; $i++) {
+        list($dx) = nb_pd_bearbeiten($dx, $id, 'Aufzug Gleis 2 Fassung ' . $i, 'verfasser', $now + 10 + $i);
+    }
+    t_eq('zu_oft', nb_pd_bearbeiten_erlaubt($dx, $id, $g, $now + 100), 'zu oft geändert');
+
+    // Entfernt, gelöscht, gemeldet oder abgelaufen: nicht mehr
+    t_eq('vorbei', nb_pd_bearbeiten_erlaubt(nb_pd_entscheiden($d, $id, 'entfernen', $now)[0], $id, $g, $now + 10), 'entfernt');
+    t_eq('vorbei', nb_pd_bearbeiten_erlaubt(nb_pd_aktion($d, $id, 'loeschen', 'k1', 'ip1', $g, $now)[0], $id, $g, $now + 10), 'gelöscht');
+    list($dl, $idl) = nb_pd_anlegen([], t_pd_neu('lage', 'Zug steht vor Tornesch, 10 Min.'), 'k1', 'ip1', 'frei', $now);
+    t_eq('vorbei', nb_pd_bearbeiten_erlaubt($dl, $idl, $g, $now + 3601), 'abgelaufen');
+
+    // Betreiber: Zähler bleiben, kein Limit
+    list($db) = nb_pd_bearbeiten($dx, $id, 'Aufzug Gleis 2 außer Betrieb', 'betreiber', $now + 200);
+    t_eq([NB_PD_EDIT_MAX, 'Aufzug Gleis 2 außer Betrieb'], [$db['meldungen'][0]['edits'], $db['meldungen'][0]['text']], 'Betreiber ändert ohne Zähler');
+
+    // Doppel-Prüfung ignoriert die eigene Meldung
+    t_assert(!nb_pd_doppelt($d, 'Aufzug Gleis 2 ist kaputt seit heute!', $now + 60, $id), 'eigener Text ist kein Doppel');
+    t_assert(nb_pd_doppelt($d, 'Aufzug Gleis 2 ist kaputt seit heute!', $now + 60), 'für andere schon');
+
+    // Discord zeigt alten und neuen Text
+    $n = nb_pd_discord_nachricht($d2['meldungen'][0], 'bearbeitet', 'https://x.test', 'geheim');
+    t_eq('Pendlermeldung bearbeitet', $n['embeds'][0]['title'], 'Titel');
+    t_eq('Aufzug Gleis 2 ist kaputt seit heute', array_column($n['embeds'][0]['fields'], 'value', 'name')['Vorher'], 'Vorher-Feld');
+    t_eq('Pendlermeldung bearbeitet, wartet auf Freigabe', nb_pd_discord_nachricht($d3['meldungen'][0], 'bearbeitet', 'https://x.test', 'geheim')['embeds'][0]['title'], 'Titel bei Wartet');
 }

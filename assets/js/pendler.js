@@ -13,9 +13,10 @@
  * api/pendler als bekannt annimmt).
  *
  * Im Browser bleibt (localStorage nordbahn.pendler, nach 24 Stunden verworfen), welche
- * Meldungen man selbst geschrieben hat (mit dem Zufallsgeheimnis zum Loeschen) und wie
+ * Meldungen man selbst geschrieben hat (mit dem Zufallsgeheimnis zum Bearbeiten und
+ * Loeschen, beides drei Stunden lang) und wie
  * man abgestimmt hat, damit die Knoepfe gedrueckt aussehen. Der Wert geht nirgendwohin
- * ausser beim Loeschen das Geheimnis der eigenen Meldung an api/pendler.
+ * ausser beim Bearbeiten und Loeschen das Geheimnis der eigenen Meldung an api/pendler.
  */
 (function () {
 	'use strict';
@@ -28,14 +29,14 @@
 	];
 	var THEMA = {};
 	THEMEN.forEach(function (t) { THEMA[t.id] = t; });
-	var MAX_TEXT = 200;
+	var MAX_TEXT = 500; // wie NB_PD_MAX in api/pendler.php
 	var REFRESH_MS = 60 * 1000;
 	var SPEICHER_KEY = 'nordbahn.pendler';
 	var SPEICHER_MS = 24 * 60 * 60 * 1000;
 	var LOESCHEN_MS = 3 * 60 * 60 * 1000;
 	var GRUENDE = {
 		zu_kurz: 'Bitte schreib ein paar Worte mehr (mindestens 10 Zeichen).',
-		zu_lang: 'Bitte kürzer, höchstens 200 Zeichen.',
+		zu_lang: 'Bitte kürzer, höchstens ' + MAX_TEXT + ' Zeichen.',
 		link: 'Links veröffentlichen wir nicht.',
 		kontakt: 'Telefonnummern und E-Mail-Adressen veröffentlichen wir nicht.',
 		kontrolle: 'Hinweise auf Fahrkartenkontrollen veröffentlichen wir nicht.',
@@ -50,6 +51,11 @@
 		gesperrt: 'Von hier geht heute keine Meldung mehr.',
 		doppelt: 'Genau das hat schon jemand gemeldet. Bestätige es gern mit „Stimmt noch“.',
 		ungueltig: 'Bitte wähle ein Thema und einen Bahnhof.',
+		verboten: 'Diese Meldung kannst du hier nicht bearbeiten.',
+		vorbei: 'Diese Meldung ist abgelaufen oder entfernt und lässt sich nicht mehr bearbeiten.',
+		zu_spaet: 'Bearbeiten geht nur in den ersten drei Stunden.',
+		zu_oft: 'Diese Meldung wurde schon oft genug geändert.',
+		unbekannt: 'Diese Meldung gibt es nicht mehr.',
 		fehler: 'Das hat nicht geklappt. Bitte versuch es gleich noch mal.'
 	};
 
@@ -140,6 +146,9 @@
 		return s ? s.a : '';
 	}
 
+	/** Unsichtbare Zeichen aus kopierten Texten (weiches Trennzeichen, Breite null); der Server wirft sie auch raus. */
+	function unsichtbarRaus(t) { return String(t || '').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, ''); }
+
 	function geheimnis() {
 		var bytes = new Uint8Array(16);
 		try { window.crypto.getRandomValues(bytes); } catch (e) { for (var i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256); }
@@ -228,6 +237,9 @@
 		}
 		if (eigene(m.id)) {
 			box.appendChild(el('span', { class: 'pd__eigene', text: 'Deine Meldung' }));
+			var aendern = el('button', { type: 'button', class: 'pd__knopf pd__knopf--leise', 'aria-label': 'Eigene Meldung bearbeiten' }, ['Bearbeiten']);
+			aendern.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); bearbeiten(m); });
+			box.appendChild(aendern);
 			box.appendChild(knopf('Löschen', 'pd__knopf--leise', 'loeschen', null, 'Eigene Meldung löschen'));
 		} else {
 			var meine = stimme(m.id);
@@ -248,6 +260,11 @@
 	/** " · RB61 → Hamburg Hbf" fuer Meldungen mit Zug (in der Liste, nicht in der Fahrt selbst). */
 	function zugZusatz(m) { return m.zug ? ' · ' + (m.zug_text || 'Zug ' + m.zug) : ''; }
 
+	/** " (bearbeitet)" hinter dem Text, wenn der Verfasser oder der Betreiber ihn geaendert hat. */
+	function bearbeitetHinweis(m) {
+		return m.bearbeitet ? el('span', { class: 'pd__bearbeitet', title: 'Bearbeitet um ' + uhr(m.bearbeitet) + ' Uhr', text: ' (bearbeitet)' }) : null;
+	}
+
 	/** Eine Meldung als Eintrag der Liste (gleiches Raster wie die anderen Meldungen). */
 	function eintrag(m) {
 		return el('li', { class: 'pd', 'data-pd-id': m.id }, [
@@ -258,7 +275,7 @@
 					themaSymbol(m) ? icon(themaSymbol(m), 'pd__symbol') : null,
 					themaText(m) + ortZusatz(m) + zugZusatz(m)
 				]),
-				el('p', { class: 'pd__text', text: m.text }),
+				el('p', { class: 'pd__text' }, [m.text, bearbeitetHinweis(m)]),
 				// Auf dem Handy faellt die Zeitspalte weg, die Zeit steht dann vor den Knoepfen
 				knoepfe(m, wann(m.zeit))
 			])
@@ -333,7 +350,7 @@
 					el('strong', { text: themaText(m) }),
 					ortZusatz(m) + ' · ' + wann(m.zeit)
 				]),
-				el('p', { class: 'pd__text', text: m.text }),
+				el('p', { class: 'pd__text' }, [m.text, bearbeitetHinweis(m)]),
 				knoepfe(m)
 			]));
 			box.lastChild.insertBefore(el('p', { class: 'feed__kicker feed__kicker--pendler', text: 'Pendlermeldung · ungeprüft' }), box.lastChild.firstChild);
@@ -365,10 +382,12 @@
 			]),
 			el('p', { class: 'feedback-dialog__intro', text: 'Was wissen andere Pendler noch nicht? Kurz und sachlich, ohne Namen.' }),
 			el('div', { class: 'feedback-form__hp', 'aria-hidden': 'true' }, [el('label', { for: 'pd-website', text: 'Website' }), el('input', { type: 'text', id: 'pd-website', name: 'website', tabindex: '-1', autocomplete: 'off' })]),
-			el('p', { class: 'pd-form__label', id: 'pd-thema-label', text: 'Thema' }),
-			themen,
-			el('div', { class: 'pd-form__textkopf' }, [el('label', { for: 'pd-zug', class: 'pd-form__label', text: 'Zug' }), el('span', { class: 'pd-form__optional', text: 'optional' })]),
-			zugWahl,
+			el('div', { class: 'pd-form__nur-neu' }, [
+				el('p', { class: 'pd-form__label', id: 'pd-thema-label', text: 'Thema' }),
+				themen,
+				el('div', { class: 'pd-form__textkopf' }, [el('label', { for: 'pd-zug', class: 'pd-form__label', text: 'Zug' }), el('span', { class: 'pd-form__optional', text: 'optional' })]),
+				zugWahl
+			]),
 			el('div', { class: 'pd-form__textkopf' }, [el('label', { for: 'pd-text', text: 'Was ist los?' }), zaehler]),
 			text,
 			senden,
@@ -392,16 +411,45 @@
 			text.setAttribute('placeholder', t ? 'z. B. ' + THEMA[t.value].beispiel : 'Erst ein Thema wählen');
 		}
 		themen.addEventListener('change', platzhalter);
+		function zaehlen() {
+			var n = text.value.length;
+			zaehler.textContent = n + '/' + MAX_TEXT;
+			zaehler.classList.toggle('is-knapp', n > MAX_TEXT - 50 && n < MAX_TEXT);
+			zaehler.classList.toggle('is-voll', n >= MAX_TEXT);
+		}
 		text.addEventListener('input', function () {
-			zaehler.textContent = text.value.length + '/' + MAX_TEXT;
-			zaehler.classList.toggle('is-knapp', text.value.length > MAX_TEXT - 20);
+			var sauber = unsichtbarRaus(text.value);
+			if (sauber !== text.value) {
+				var pos = text.selectionStart - (text.value.length - sauber.length);
+				text.value = sauber;
+				try { text.setSelectionRange(pos, pos); } catch (e) { /* egal */ }
+			}
+			zaehlen();
 		});
 		function setStatus(t, ok) {
 			status.textContent = t;
 			status.className = 'feedback-form__status ' + (ok ? 'is-ok' : 'is-fehler');
 		}
+		// Einfuegen selbst uebernehmen: sonst schneidet maxlength laengere Texte still ab
+		// (iOS sagt nichts dazu). Unsichtbare Zeichen fliegen vorher raus, damit sie nicht mitzaehlen.
+		text.addEventListener('paste', function (ev) {
+			var cb = ev.clipboardData || window.clipboardData;
+			var roh = cb && cb.getData ? cb.getData('text') : '';
+			if (!roh || typeof text.setRangeText !== 'function') return;
+			var rein = unsichtbarRaus(roh).replace(/\s+/g, ' ');
+			var von = text.selectionStart, bis = text.selectionEnd;
+			var platz = Math.max(0, MAX_TEXT - (text.value.length - (bis - von)));
+			var gekuerzt = rein.length > platz;
+			if (gekuerzt) rein = rein.slice(0, platz);
+			ev.preventDefault();
+			text.setRangeText(rein, von, bis, 'end');
+			zaehlen();
+			if (gekuerzt) setStatus('Der eingefügte Text war zu lang und ist nach ' + MAX_TEXT + ' Zeichen abgeschnitten. Bitte prüf das Ende.', false);
+			else if (status.classList.contains('is-fehler')) setStatus('', true);
+		});
 		form.addEventListener('submit', function (ev) {
 			ev.preventDefault();
+			if (dlg && dlg.bearbeite) { speichern(dlg.bearbeite); return; }
 			var thema = form.querySelector('input[name="thema"]:checked');
 			if (!thema) { setStatus('Bitte wähle ein Thema.', false); themen.querySelector('input').focus(); return; }
 			if (text.value.trim().length < 10) { setStatus(GRUENDE.zu_kurz, false); text.focus(); return; }
@@ -422,7 +470,7 @@
 					track('Pendlermeldung', { thema: THEMA[thema.value].text, status: antwort.status });
 					setStatus(antwort.status === 'wartet' ? 'Danke! Wird noch geprüft und erscheint dann.' : 'Danke, ist online.', true);
 					text.value = '';
-					zaehler.textContent = '0/' + MAX_TEXT;
+					zaehlen();
 					if (Array.isArray(antwort.meldungen)) uebernehmen(antwort);
 					setTimeout(zu, 1600);
 				} else if (antwort.status === 'abgelehnt') {
@@ -433,7 +481,29 @@
 			}).catch(function () { setStatus(STATUS.fehler, false); })
 				.then(function () { senden.disabled = false; senden.textContent = 'Veröffentlichen'; });
 		});
-		return { dialog: dialog, form: form, text: text, zugWahl: zugWahl, status: status, platzhalter: platzhalter };
+		/** Bearbeiten: neuen Text der eigenen Meldung schicken. */
+		function speichern(m) {
+			var e = eigene(m.id);
+			if (!e) { setStatus(STATUS.zu_spaet, false); return; }
+			if (text.value.trim().length < 10) { setStatus(GRUENDE.zu_kurz, false); text.focus(); return; }
+			senden.disabled = true;
+			senden.textContent = 'Wird geprüft …';
+			post({ aktion: 'bearbeiten', id: m.id, geheim: e.g, text: text.value.trim() }).then(function (antwort) {
+				antwort = antwort || {};
+				if (antwort.ok) {
+					track('Pendlermeldung bearbeitet');
+					setStatus(antwort.status === 'wartet' ? 'Gespeichert. Wird noch geprüft und erscheint dann.' : antwort.status === 'unveraendert' ? 'Nichts geändert.' : 'Gespeichert.', true);
+					if (Array.isArray(antwort.meldungen)) uebernehmen(antwort);
+					setTimeout(zu, 1400);
+				} else if (antwort.status === 'abgelehnt') {
+					setStatus(GRUENDE[antwort.grund] || GRUENDE.sonst, false);
+				} else {
+					setStatus(STATUS[antwort.status] || STATUS.fehler, false);
+				}
+			}).catch(function () { setStatus(STATUS.fehler, false); })
+				.then(function () { senden.disabled = false; senden.textContent = 'Speichern'; });
+		}
+		return { dialog: dialog, form: form, text: text, zugWahl: zugWahl, status: status, platzhalter: platzhalter, zaehlen: zaehlen, senden: senden, titel: form.querySelector('#pd-titel'), bearbeite: null };
 	}
 
 	/* ---------- Zugauswahl im Dialog ---------- */
@@ -493,6 +563,7 @@
 		if (!state.url) return;
 		vorgabe = vorgabe || {};
 		if (!dlg) dlg = dialogBauen();
+		modus(null);
 		zugeLaden(dlg.zugWahl, vorgabe.zug || '');
 		Array.prototype.forEach.call(dlg.form.querySelectorAll('input[name="thema"]'), function (r) { r.checked = r.value === vorgabe.thema; });
 		dlg.platzhalter();
@@ -501,6 +572,31 @@
 		if (typeof dlg.dialog.showModal === 'function') dlg.dialog.showModal();
 		else dlg.dialog.setAttribute('open', '');
 		(vorgabe.thema ? dlg.text : dlg.form.querySelector('input[name="thema"]')).focus();
+	}
+
+	/** Dialog zwischen Neu (m = null) und Bearbeiten einer eigenen Meldung umschalten. */
+	function modus(m) {
+		var war = dlg.bearbeite;
+		dlg.bearbeite = m;
+		dlg.form.classList.toggle('is-bearbeiten', !!m);
+		dlg.titel.textContent = m ? 'Pendlermeldung bearbeiten' : 'Pendlermeldung';
+		dlg.senden.textContent = m ? 'Speichern' : 'Veröffentlichen';
+		if (m) dlg.text.value = m.text;
+		else if (war) dlg.text.value = ''; // angefangener neuer Text bleibt, ein bearbeiteter nicht
+		dlg.zaehlen();
+	}
+
+	/** Oeffnet den Dialog mit dem Text einer eigenen Meldung. */
+	function bearbeiten(m) {
+		if (!state.url || !eigene(m.id)) return;
+		if (!dlg) dlg = dialogBauen();
+		modus(m);
+		dlg.status.textContent = '';
+		dlg.status.className = 'feedback-form__status';
+		if (typeof dlg.dialog.showModal === 'function') dlg.dialog.showModal();
+		else dlg.dialog.setAttribute('open', '');
+		dlg.text.focus();
+		try { dlg.text.setSelectionRange(dlg.text.value.length, dlg.text.value.length); } catch (e) { /* egal */ }
 	}
 
 	function start(root, opt) {
