@@ -13,11 +13,12 @@
  *         Browsers, erlaubt spaeter das Loeschen), website (Honeypot)
  *         aktion=stimmt | stimmt_nicht | unangemessen: id
  *         aktion=loeschen: id, geheim
+ *         aktion=bearbeiten: id, geheim, text (nur der Verfasser, siehe nb_pd_bearbeiten)
  *         Antwort {"ok":bool,"status":"...","grund":"...","id":"...","meldungen":[...]}
  *         Status beim Schreiben: frei (sichtbar), wartet (Pruefung nicht erreichbar,
  *         Freigabe von Hand), abgelehnt (mit grund), gesperrt, limit, ungueltig
  *   /pendler/verwalten/?id=..&sig=..  Seite fuer den Betreiber (Link aus Discord) mit
- *         Freigeben und Entfernen. sig ist ein HMAC ueber die ID mit NORDBAHN_PUSH_TOKEN.
+ *         Freigeben, Entfernen und Text aendern. sig ist ein HMAC ueber die ID mit NORDBAHN_PUSH_TOKEN.
  *
  * Pruefung vor dem Veroeffentlichen, in dieser Reihenfolge:
  *   1. feste Regeln hier (nb_pd_regeln): Laenge, keine Links, Telefonnummern oder
@@ -60,7 +61,7 @@ const NB_PD_HAMBURG = ['AH' => 'Hamburg Hbf', 'ADF' => 'Dammtor', 'AA' => 'Alton
 const NB_PD_MIN          = 10;
 const NB_PD_FRISCH       = 600;           // so alt darf ein Stand sein, der einen Zug als "unterwegs" belegt
 const NB_PD_VORLAUF      = 20;            // Minuten vor der Planabfahrt, ab denen ein Zug waehlbar ist
-const NB_PD_MAX          = 200;
+const NB_PD_MAX          = 500;           // Zeichen; das Eingabefeld begrenzt auf denselben Wert
 const NB_PD_MAX_LAUFZEIT = 24 * 3600;     // auch mit "Stimmt noch" nie laenger
 const NB_PD_AUFBEWAHREN  = 7 * 86400;     // dann ist auch der Text weg
 const NB_PD_SCHWELLE     = 2;             // verschiedene IPs fuer "unangemessen" bzw. "stimmt nicht mehr"
@@ -72,6 +73,8 @@ const NB_PD_SPERRE       = 3;             // abgelehnte oder entfernte Meldungen
 const NB_PD_KI_MAX       = 60;            // KI-Pruefungen je Stunde insgesamt (Kosten)
 const NB_PD_KI_TIMEOUT   = 8;             // Sekunden
 const NB_PD_DOPPELT      = 2 * 3600;      // gleicher Text in diesem Zeitraum gilt als doppelt
+const NB_PD_EDIT_FENSTER = 3 * 3600;      // so lange nach dem Schreiben darf der Verfasser den Text aendern ...
+const NB_PD_EDIT_MAX     = 5;             // ... und so oft
 /** Gruende, die gegen die Tageskennung zaehlen; Tippfehler wie zu kurz oder eine Nummer nicht. */
 const NB_PD_VERWARNEN    = ['link', 'kontrolle', 'beleidigung', 'person', 'werbung'];
 
@@ -210,10 +213,15 @@ function nb_pd_normal($text)
     return preg_replace('/[^a-z0-9äöüß]+/u', '', mb_strtolower((string) $text));
 }
 
-/** Steuerzeichen und Zeilenumbrueche raus, Leerraum zusammen, lange Zeichenketten gekuerzt. */
+/**
+ * Steuerzeichen und Zeilenumbrueche raus, Leerraum zusammen, lange Zeichenketten gekuerzt.
+ * Unsichtbare Zeichen (weiches Trennzeichen, Breite null) fallen weg: Texte aus
+ * Nachrichtenseiten bringen sie beim Kopieren mit, und sie zaehlen sonst mit.
+ */
 function nb_pd_bereinigen($text)
 {
-    $text = nb_feedback_bereinigen($text, 1000);
+    $text = preg_replace('/[\x{00AD}\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u', '', (string) $text) ?? '';
+    $text = nb_feedback_bereinigen($text, 2000);
     $text = preg_replace('/\s+/u', ' ', $text) ?? '';
     // "!!!!!!!!" oder "nooooooo" auf drei Zeichen
     $text = preg_replace('/(.)\1{3,}/u', '$1$1$1', $text) ?? '';
@@ -299,12 +307,12 @@ function nb_pd_pruefen_schreiben(array $post, array $server, $siteUrl, array $be
     return ['code' => 200, 'status' => 'ok', 'daten' => ['thema' => $thema, 'bhf' => $bhf, 'zug' => $zug, 'zug_text' => $zugText, 'text' => $text, 'geheim' => $geheim]];
 }
 
-/** Gleicher Text (normalisiert) in den letzten NB_PD_DOPPELT Sekunden, egal von wem? */
-function nb_pd_doppelt(array $daten, $text, $now)
+/** Gleicher Text (normalisiert) in den letzten NB_PD_DOPPELT Sekunden, egal von wem? $ausser: eigene ID beim Bearbeiten. */
+function nb_pd_doppelt(array $daten, $text, $now, $ausser = '')
 {
     $norm = nb_pd_normal($text);
     foreach ($daten['meldungen'] ?? [] as $m) {
-        if ($m['ts'] > $now - NB_PD_DOPPELT && nb_pd_normal($m['text']) === $norm) {
+        if ($m['ts'] > $now - NB_PD_DOPPELT && $m['id'] !== $ausser && nb_pd_normal($m['text']) === $norm) {
             return true;
         }
     }
@@ -509,6 +517,66 @@ function nb_pd_aktion(array $daten, $id, $aktion, $kennung, $ipKennung, $geheim,
     return [$daten, 'gemeldet'];
 }
 
+/**
+ * Darf der Verfasser diese Meldung jetzt bearbeiten? null = ja, sonst ein Status:
+ * unbekannt, verboten (Geheimnis falsch), vorbei (abgelaufen, entfernt, geloescht,
+ * gemeldet), zu_spaet (Fenster NB_PD_EDIT_FENSTER vorbei), zu_oft (NB_PD_EDIT_MAX).
+ */
+function nb_pd_bearbeiten_erlaubt(array $daten, $id, $geheim, $now)
+{
+    $i = nb_pd_finden($daten, $id);
+    if ($i === null) {
+        return 'unbekannt';
+    }
+    $m = $daten['meldungen'][$i];
+    if (($m['geheim'] ?? '') === '' || !hash_equals($m['geheim'], hash('sha256', strtolower((string) $geheim)))) {
+        return 'verboten';
+    }
+    if (!in_array($m['status'], ['frei', 'wartet'], true) || (int) $m['bis'] <= $now) {
+        return 'vorbei';
+    }
+    if ($now - (int) $m['ts'] > NB_PD_EDIT_FENSTER) {
+        return 'zu_spaet';
+    }
+    if ((int) ($m['edits'] ?? 0) >= NB_PD_EDIT_MAX) {
+        return 'zu_oft';
+    }
+
+    return null;
+}
+
+/**
+ * Setzt einen neuen Text. $wer: verfasser (nach nb_pd_bearbeiten_erlaubt und den Regeln;
+ * Bestaetigungen und Gegenmeldungen gelten fuer den alten Text und fallen weg) oder
+ * betreiber (von der Verwaltungsseite, Zaehler bleiben). $status: neuer Status oder
+ * null fuer unveraendert. Der vorige Text bleibt als "vorher" fuer Discord und die
+ * Verwaltung. Gibt [daten, status] zurueck: bearbeitet, unveraendert oder unbekannt.
+ */
+function nb_pd_bearbeiten(array $daten, $id, $text, $wer, $now, $status = null)
+{
+    $i = nb_pd_finden($daten, $id);
+    if ($i === null) {
+        return [$daten, 'unbekannt'];
+    }
+    $m = &$daten['meldungen'][$i];
+    if ($m['text'] === $text) {
+        return [$daten, 'unveraendert'];
+    }
+    $m['vorher'] = $m['text'];
+    $m['text'] = $text;
+    $m['bearbeitet'] = $now;
+    if ($wer === 'verfasser') {
+        $m['edits'] = (int) ($m['edits'] ?? 0) + 1;
+        $m['stimmt'] = [];
+        $m['nein'] = [];
+    }
+    if ($status !== null) {
+        $m['status'] = $status;
+    }
+
+    return [$daten, 'bearbeitet'];
+}
+
 /** Entscheidung des Betreibers: freigeben (auch nach "unangemessen") oder entfernen. */
 function nb_pd_entscheiden(array $daten, $id, $entscheidung, $now)
 {
@@ -572,6 +640,7 @@ function nb_pd_oeffentlich(array $daten, $now)
             'zeit'     => nb_pd_iso($m['ts']),
             'bis'      => nb_pd_iso($m['bis']),
             'stimmt'   => count($m['stimmt'] ?? []),
+            'bearbeitet' => !empty($m['bearbeitet']) ? nb_pd_iso($m['bearbeitet']) : null,
         ];
     }
     usort($out, function ($a, $b) {
@@ -610,13 +679,14 @@ function nb_pd_lesen()
     return nordbahn_read_json(nb_pd_datei()) ?? [];
 }
 
-/** Discord-Nachricht zu einer neuen, wartenden oder gemeldeten Meldung. */
+/** Discord-Nachricht zu einer neuen, wartenden, gemeldeten oder bearbeiteten Meldung. */
 function nb_pd_discord_nachricht(array $m, $anlass, $siteUrl, $token = null)
 {
     $meta = [
         'frei'     => ['titel' => 'Neue Pendlermeldung',                 'farbe' => 0x2a78d6],
         'wartet'   => ['titel' => 'Pendlermeldung wartet auf Freigabe',  'farbe' => 0xe0a100],
         'gemeldet' => ['titel' => 'Pendlermeldung als unangemessen gemeldet, ausgeblendet', 'farbe' => 0xd03b3b],
+        'bearbeitet' => ['titel' => ($m['status'] ?? '') === 'wartet' ? 'Pendlermeldung bearbeitet, wartet auf Freigabe' : 'Pendlermeldung bearbeitet', 'farbe' => 0x7a5af8],
     ][$anlass];
     $orte = nb_pd_orte();
     $felder = [
@@ -626,9 +696,12 @@ function nb_pd_discord_nachricht(array $m, $anlass, $siteUrl, $token = null)
     if (!empty($m['zug'])) {
         $felder[] = ['name' => 'Zug', 'value' => trim($m['zug'] . ' ' . ($m['zug_text'] ?? '')), 'inline' => true];
     }
+    if ($anlass === 'bearbeitet' && ($m['vorher'] ?? '') !== '') {
+        $felder[] = ['name' => 'Vorher', 'value' => mb_substr($m['vorher'], 0, 1000), 'inline' => false];
+    }
     $sig = nb_pd_signatur($m['id'], $token);
     if ($sig !== '') {
-        $felder[] = ['name' => 'Verwalten', 'value' => '[Freigeben oder entfernen](' . nb_pd_verwalten_url($m['id'], $siteUrl, $token) . ')', 'inline' => false];
+        $felder[] = ['name' => 'Verwalten', 'value' => '[Freigeben, entfernen oder ändern](' . nb_pd_verwalten_url($m['id'], $siteUrl, $token) . ')', 'inline' => false];
     }
 
     return [
@@ -689,7 +762,19 @@ function nb_pd_verwalten($now)
         return;
     }
     $hinweis = '';
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['entscheidung'] ?? '') === 'text') {
+        // Der Betreiber darf alles korrigieren; es gelten nur Mindest- und Hoechstlaenge
+        $text = nb_pd_bereinigen($_POST['text'] ?? '');
+        $n = mb_strlen($text);
+        if ($n < NB_PD_MIN || $n > NB_PD_MAX) {
+            $hinweis = 'Text muss ' . NB_PD_MIN . ' bis ' . NB_PD_MAX . ' Zeichen lang sein.';
+        } else {
+            $r = nb_pd_aendern(function ($daten) use ($id, $text, $now) {
+                return nb_pd_bearbeiten($daten, $id, $text, 'betreiber', $now);
+            });
+            $hinweis = $r === null ? 'Speichern ging nicht.' : ['bearbeitet' => 'Text gespeichert.', 'unveraendert' => 'Text war schon so.'][$r[1]] ?? 'Meldung nicht gefunden.';
+        }
+    } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $entscheidung = ($_POST['entscheidung'] ?? '') === 'freigeben' ? 'freigeben' : 'entfernen';
         $r = nb_pd_aendern(function ($daten) use ($id, $entscheidung, $now) {
             return nb_pd_entscheiden($daten, $id, $entscheidung, $now);
@@ -716,12 +801,125 @@ function nb_pd_verwalten($now)
     $laeuft = (int) $m['bis'] > $now;
     echo '<div class="card pd-verwalten__karte"><p><strong>' . $e(NB_PD_THEMEN[$m['thema']]['text']) . '</strong> · ' . $e($orte[$m['bhf']] ?? $m['bhf'])
         . ($m['zug'] ? ' · Zug ' . $e($m['zug']) : '') . '</p><blockquote>' . $e($m['text']) . '</blockquote>'
+        . (!empty($m['bearbeitet']) ? '<p class="pd-verwalten__vorher">Bearbeitet ' . $e(date('d.m. H:i', (int) $m['bearbeitet'])) . '. Vorher: ' . $e($m['vorher'] ?? '') . '</p>' : '')
         . '<p>Geschrieben ' . $e(date('d.m. H:i', (int) $m['ts'])) . ', ' . ($laeuft ? 'läuft bis ' . $e(date('H:i', (int) $m['bis'])) : 'abgelaufen')
         . '. Status: ' . $e($status[$m['status']] ?? $m['status']) . '. ' . count($m['stimmt']) . '× bestätigt, ' . count($m['melden']) . '× unangemessen, ' . count($m['nein']) . '× stimmt nicht mehr.</p></div>'
         . '<form method="post" class="pd-verwalten__knoepfe"><input type="hidden" name="id" value="' . $e($id) . '"><input type="hidden" name="sig" value="' . $e($sig) . '">'
         . '<button type="submit" name="entscheidung" value="freigeben"' . ($m['status'] === 'frei' ? ' disabled' : '') . '>Freigeben</button> '
         . '<button type="submit" name="entscheidung" value="entfernen"' . ($m['status'] === 'entfernt' ? ' disabled' : '') . '>Entfernen</button></form>'
+        . '<form method="post" class="pd-verwalten__text"><input type="hidden" name="id" value="' . $e($id) . '"><input type="hidden" name="sig" value="' . $e($sig) . '">'
+        . '<label for="pd-verwalten-text">Text ändern</label>'
+        . '<textarea id="pd-verwalten-text" name="text" rows="6" minlength="' . NB_PD_MIN . '" maxlength="' . NB_PD_MAX . '" required>' . $e($m['text']) . '</textarea>'
+        . '<p class="pd-verwalten__klein">Höchstens ' . NB_PD_MAX . ' Zeichen. Ändert nur den Text, der Status bleibt.</p>'
+        . '<button type="submit" name="entscheidung" value="text">Text speichern</button></form>'
         . '</main></body></html>';
+}
+
+/**
+ * aktion=bearbeiten: der Verfasser aendert den Text seiner Meldung (Geheimnis aus dem
+ * Browser). Es gelten dieselben Regeln und dieselbe KI-Pruefung wie beim Schreiben.
+ * Lehnt die KI ab, bleibt der alte Text stehen; liefert sie kein Urteil, wartet die
+ * Meldung mit neuem Text auf Freigabe. Discord bekommt den alten und den neuen Text.
+ */
+function nb_pd_endpunkt_bearbeiten(array $post, array $server, $kennung, $ipKennung, $site, $now)
+{
+    $basis = nb_feedback_pruefen(['nachricht' => 'Pendlermeldung'], $server, $site);
+    if (in_array($basis['status'], ['origin', 'bot'], true)) {
+        nb_pd_antwort($basis['code'], ['ok' => false, 'status' => $basis['status']]);
+
+        return;
+    }
+    if (!nb_feedback_limit($ipKennung, NORDBAHN_CACHE_DIR . '/pendler-klick', $now, NB_PD_LIMIT_KLICK, NB_PD_FENSTER)) {
+        nb_pd_antwort(429, ['ok' => false, 'status' => 'limit']);
+
+        return;
+    }
+    $id = preg_replace('/[^a-f0-9]/', '', (string) ($post['id'] ?? ''));
+    $geheim = (string) ($post['geheim'] ?? '');
+    $text = nb_pd_bereinigen($post['text'] ?? '');
+    $grund = nb_pd_regeln($text);
+    if ($grund !== null) {
+        if (in_array($grund, NB_PD_VERWARNEN, true)) {
+            nb_pd_aendern(function ($daten) use ($kennung, $now) {
+                return [nb_pd_verwarnen($daten, $kennung, $now), null];
+            });
+        }
+        nb_pd_antwort(422, ['ok' => false, 'status' => 'abgelehnt', 'grund' => $grund]);
+
+        return;
+    }
+    $kiUrl = nb_pd_pruefung_url();
+    $vorab = nb_pd_aendern(function ($daten) use ($id, $geheim, $text, $kennung, $kiUrl, $now) {
+        $nein = nb_pd_bearbeiten_erlaubt($daten, $id, $geheim, $now);
+        if ($nein !== null) {
+            return [$daten, $nein];
+        }
+        if (nb_pd_gesperrt($daten, $kennung, $now)) {
+            return [$daten, 'gesperrt'];
+        }
+        if (nb_pd_doppelt($daten, $text, $now, $id)) {
+            return [$daten, 'doppelt'];
+        }
+        if ($kiUrl === '') {
+            return [$daten, 'nur_regeln'];
+        }
+        list($daten, $erlaubt) = nb_pd_ki_erlaubt($daten, $now);
+
+        return [$daten, $erlaubt ? 'ki' : 'ohne_ki'];
+    });
+    if ($vorab === null) {
+        nb_pd_antwort(503, ['ok' => false, 'status' => 'speicher']);
+
+        return;
+    }
+    if (!in_array($vorab[1], ['nur_regeln', 'ki', 'ohne_ki'], true)) {
+        $codes = ['unbekannt' => 404, 'verboten' => 403, 'gesperrt' => 429];
+        nb_pd_antwort($codes[$vorab[1]] ?? 409, ['ok' => false, 'status' => $vorab[1]]);
+
+        return;
+    }
+    $alt = nb_pd_lesen();
+    $i = nb_pd_finden($alt, $id);
+    $urteil = $vorab[1] === 'ki' && $i !== null ? nb_pd_ki_pruefen(['text' => $text] + $alt['meldungen'][$i], $kiUrl, nb_pd_token()) : null;
+    // Mit KI, aber ohne Urteil: neuer Text erst nach Freigabe; sonst bleibt der Status
+    $status = nb_pd_start_status($vorab[1], $urteil) === 'wartet' ? 'wartet' : null;
+    $r = nb_pd_aendern(function ($daten) use ($id, $geheim, $text, $urteil, $status, $kennung, $now) {
+        if ($urteil !== null && !$urteil['ok']) {
+            return [in_array($urteil['grund'], NB_PD_VERWARNEN, true) ? nb_pd_verwarnen($daten, $kennung, $now) : $daten, 'abgelehnt'];
+        }
+        // Zwischen den Sperren koennte sich etwas geaendert haben (geloescht, gemeldet)
+        $nein = nb_pd_bearbeiten_erlaubt($daten, $id, $geheim, $now);
+        if ($nein !== null) {
+            return [$daten, $nein];
+        }
+
+        return nb_pd_bearbeiten($daten, $id, $text, 'verfasser', $now, $status);
+    });
+    if ($r === null) {
+        nb_pd_antwort(503, ['ok' => false, 'status' => 'speicher']);
+
+        return;
+    }
+    if ($r[1] === 'abgelehnt') {
+        nb_pd_antwort(422, ['ok' => false, 'status' => 'abgelehnt', 'grund' => $urteil['grund']]);
+
+        return;
+    }
+    if (!in_array($r[1], ['bearbeitet', 'unveraendert'], true)) {
+        nb_pd_antwort(409, ['ok' => false, 'status' => $r[1]]);
+
+        return;
+    }
+    $i = nb_pd_finden($r[0], $id);
+    $neu = $r[0]['meldungen'][$i];
+    $body = ['ok' => true, 'status' => $r[1] === 'bearbeitet' && $neu['status'] === 'wartet' ? 'wartet' : $r[1], 'id' => $id, 'meldungen' => nb_pd_oeffentlich($r[0], $now)];
+    if ($r[1] !== 'bearbeitet' || ($webhook = nb_pd_discord_webhook()) === '') {
+        nb_pd_antwort(200, $body);
+
+        return;
+    }
+    nb_pd_antwort_und_weiter(200, $body);
+    nb_feedback_senden($webhook, nb_pd_discord_nachricht($neu, 'bearbeitet', $site));
 }
 
 $now = time();
@@ -749,6 +947,10 @@ $kennung = nb_feedback_kennung($_SERVER, $now);
 $ipKennung = nb_ip_kennung($_SERVER, $now);
 $site = nordbahn_site_url();
 
+if ($aktion === 'bearbeiten') {
+    nb_pd_endpunkt_bearbeiten($_POST, $_SERVER, $kennung, $ipKennung, $site, $now);
+    exit;
+}
 if ($aktion !== 'schreiben') {
     if (!in_array($aktion, ['stimmt', 'stimmt_nicht', 'unangemessen', 'loeschen'], true)) {
         nb_pd_antwort(400, ['ok' => false, 'status' => 'ungueltig']);

@@ -954,12 +954,21 @@ html.rsheet-offen { overflow: hidden; }
 .pd-form__optional { font-size: 12px; color: var(--muted); }
 .pd-form__zaehler { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pd-form__zaehler.is-knapp { color: var(--warn-text); }
+.pd-form__zaehler.is-voll { color: var(--critical-text); font-weight: 600; }
+.pd-form.is-bearbeiten .pd-form__nur-neu { display: none; }
 .pd-form textarea { min-height: 84px; }
 .pd-verwalten { max-width: 560px; padding: 24px 16px; }
 .pd-verwalten__karte { padding: 14px 20px; margin: 12px 0; }
 .pd-verwalten__karte blockquote { margin: 8px 0; font-size: 16px; }
 .pd-verwalten__knoepfe button { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
 .pd-verwalten__hinweis { font-weight: 600; color: var(--good-text); }
+.pd-verwalten__vorher { font-size: 14px; color: var(--muted); }
+.pd-verwalten__text { display: grid; gap: 6px; margin-top: 24px; }
+.pd-verwalten__text label { font-weight: 600; }
+.pd-verwalten__text textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; resize: vertical; }
+.pd-verwalten__text button { justify-self: start; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
+.pd-verwalten__klein { margin: 0; font-size: 13px; color: var(--muted); }
+.pd__bearbeitet { font-size: 12px; color: var(--muted); }
 
 .meine__tage { display: flex; gap: 4px; margin-top: 8px; max-width: 360px; }
 .meine__tag {
