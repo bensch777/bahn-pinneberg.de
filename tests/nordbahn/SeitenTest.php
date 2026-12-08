@@ -22,7 +22,7 @@ function t_seite_rendern($datei, array $get = [])
 function test_alle_seiten_rendern_ohne_fehler()
 {
     $seiten = [
-        'seiten/start.php' => [], 'seiten/news.php' => [], 'seiten/aktuell.php' => [], 'seiten/eilmeldungen.php' => ['seite' => '2'], 'seiten/stoerungen.php' => [],
+        'seiten/start.php' => [], 'seiten/aktuell.php' => [], 'seiten/aktuell.php?' => ['zeige' => 'aktiv', 'seite' => '2'],
         'seiten/statistik.php' => [], 'seiten/karte.php' => [], 'seiten/faq.php' => [], 'seiten/einstellungen.php' => [], 'seiten/changelog.php' => [], 'seiten/impressum.php' => [], 'seiten/mcp-hilfe.php' => [], 'seiten/nutzungsbedingungen.php' => [],
         'seiten/stoerung.php' => ['key' => 'GIBTSNICHT'], 'seiten/eilmeldung.php' => ['id' => 'em-0'],
         'seiten/sitemap.php' => [], 'seiten/llms.php' => [], 'seiten/lage.php' => [], 'seiten/robots.php' => [], 'api/data.php' => [],
@@ -32,10 +32,13 @@ function test_alle_seiten_rendern_ohne_fehler()
         $seiten['api/s3.php'] = [];
     }
     foreach ($seiten as $datei => $get) {
-        $out = t_seite_rendern($datei, $get);
+        $out = t_seite_rendern(rtrim($datei, '?'), $get);
         t_assert($out !== '', $datei . ': keine Ausgabe');
     }
-    t_contains('<h1>Meldungen</h1>', t_seite_rendern('seiten/news.php'), 'news rendert');
+    foreach (['news', 'eilmeldungen', 'stoerungen'] as $alt) {
+        // frueher eigene Seiten, jetzt Weiterleitungen auf /aktuell/ (ohne Ausgabe)
+        t_eq('', t_seite_rendern('seiten/' . $alt . '.php'), $alt . ' leitet nur weiter');
+    }
     $start = t_seite_rendern('seiten/start.php');
     t_contains('<a class="tool tool--toggle" id="notify-toggle" href="./einstellungen/"', $start, 'Zahnrad fuehrt zu den Einstellungen');
     t_assert(strpos($start, 'id="theme-toggle"') === false, 'kein Hell/Dunkel-Schalter mehr in der Kopfzeile');
@@ -46,8 +49,9 @@ function test_alle_seiten_rendern_ohne_fehler()
         t_contains($teil, $einst, 'Einstellungen: ' . $teil);
     }
     $aktuell = t_seite_rendern('seiten/aktuell.php');
-    t_contains('<a class="tabs__tab" href="../aktuell/" aria-current="page">Aktiv</a>', $aktuell, 'aktuell rendert mit aktivem Tab');
-    t_contains('Gerade ist nichts los', $aktuell, 'aktuell ohne Daten: ruhige Lage');
+    t_contains('<a class="ch-chip" href="./" aria-current="page">Alle</a>', $aktuell, 'aktuell rendert mit Filter Alle');
+    t_contains('Noch keine Meldung erfasst.', $aktuell, 'aktuell ohne Daten: leer');
+    t_contains('Gerade ist nichts aktiv', t_seite_rendern('seiten/aktuell.php', ['zeige' => 'aktiv']), 'Filter Aktiv ohne Daten');
     // Ohne Daten sind die Lagekarten reine Anzeige; zu /aktuell/ fuehrt "Alle Meldungen" bei Von Pendlern
     t_contains('<a class="section__more" href="./aktuell/">Alle Meldungen</a>', $start, 'Von Pendlern verlinkt alle Meldungen');
     t_eq(0, preg_match('/<a\b[^>]*\bclass="card status\b/', $start), 'keine Lagekarte als Link');

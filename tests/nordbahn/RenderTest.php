@@ -250,7 +250,10 @@ function test_stoerung_hinweis_ohne_folgen()
     ];
     $d = ['stoerungen' => [], 'stoerungen_verlauf' => $verlauf, 'eilmeldungen' => [], 'eilmeldungen_live' => []];
     t_eq(['HBF'], array_column(nb_verlauf_items($d), 'key'), 'Verlauf ohne Hinweise');
-    t_eq(['HBF'], array_column(nb_aktuelle_meldungen($d, null, $jetzt), 'key'), 'aktuelle Meldungen ohne Hinweise');
+    t_eq(['HBF'], array_column(nb_ch_stoerungen($d, $jetzt), 'anker'), 'Chronik ohne Hinweise im Rueckblick');
+    $mitHinweis = nb_ch_stoerungen(['stoerungen' => [$hinweis]] + $d, $jetzt);
+    t_eq(['HBF', 'EID'], array_column($mitHinweis, 'anker'), 'laufender Hinweis steht in der Chronik');
+    t_eq(['Störung', 'Hinweis'], array_column($mitHinweis, 'quelle'), 'Hinweis ruhiger beschriftet');
     $stat = nb_statistik($verlauf, $jetzt, 30);
     t_eq(1, $stat['gesamt'], 'Statistik zaehlt nur die Stoerung');
 
@@ -319,23 +322,23 @@ function test_zeit_rel_und_zeitraum_satz()
     t_contains('<div class="zeitbalken zeitbalken--ueber" aria-hidden="true"><div class="bar__fill" data-w="100"></div></div>', nb_render_zeitbalken($jetzt - 3600, $jetzt - 600, $jetzt), 'Ende ueberschritten: voll und gelb');
 }
 
-function test_incident_zeitraum_abgelaufen()
+function test_chronik_laufende_stoerung()
 {
-    $s = ['key' => 'X', 'titel' => 'Störung', 'ki_titel' => 'Test', 'ki_text' => 'Text', 'beginn' => gmdate('Y-m-d\TH:i:s\Z', time() - 2 * 3600), 'ende' => gmdate('Y-m-d\TH:i:s\Z', time() + 6 * 3600)];
-    $html = nb_render_incident($s);
-    t_contains('<p class="zeitraum">Seit ', $html, 'Zeitraum als Satz');
-    t_contains('(2 Std.) · voraussichtlich bis ', $html, 'Dauer und Ende im Satz');
-    t_contains('<div class="zeitbalken" aria-hidden="true"><div class="bar__fill" data-w="25"></div></div>', $html, 'Zeitbalken auf der Karte');
-    t_eq(false, strpos($html, 'incident__meta'), 'mit KI-Text keine Detailzeilen');
-    $abgelaufen = nb_render_incident($s + ['abgelaufen' => true]);
-    t_contains('(2 Std.) · länger als gemeldet</p>', $abgelaufen, 'abgelaufen laut Flag, Ende liegt noch vorn: ohne Uhrzeit');
-    t_contains('länger als gemeldet, Ende war ', nb_render_incident(['ende' => gmdate('Y-m-d\\TH:i:s\\Z', time() - 600)] + $s), 'Ende vorbei: mit Uhrzeit');
-    t_contains('zeitbalken zeitbalken--ueber', $abgelaufen, 'Balken voll und gelb');
-    t_contains('<dl class="incident__meta"><div><dt>Auswirkung</dt>', nb_render_incident(['key' => 'Y', 'titel' => 'Roh', 'wirkungen' => ['Verspätungen']]), 'ohne KI-Text die Detailzeilen');
-    t_eq(false, strpos(nb_render_incident($s), 'data-weg-id'), 'Karte ohne Flag ohne Knopf');
-    $karte = nb_render_incident($s, true);
-    t_contains('<li class="card incident" data-weg-id="st:X">', $karte, 'Karte traegt die Kennung der Stoerung');
-    t_contains('<button type="button" class="incident__weg" aria-label="Störung ausblenden" title="Diese Meldung f&uuml;r mich ausblenden" hidden>&times;</button></li>', $karte, 'Knopf zum Ausblenden auf der Karte');
+    $iso = function ($ts) { return gmdate('Y-m-d\TH:i:s\Z', $ts); };
+    $s = ['key' => 'X', 'titel' => 'Störung', 'ki_titel' => 'Test', 'ki_text' => 'Text', 'beginn' => $iso(time() - 2 * 3600), 'ende' => $iso(time() + 6 * 3600),
+        'abschnitte' => [['von' => 'Tornesch', 'bis' => 'Elmshorn', 'strecke' => 1220]]];
+    $data = function ($s) use ($iso) { return ['stoerungen' => [$s], 'stoerungen_verlauf' => [['key' => 'X', 'titel' => 'Störung', 'ki_titel' => 'Test', 'ki_text' => 'Text', 'first_seen' => $s['beginn'], 'last_seen' => $iso(time())]]]; };
+    $it = nb_ch_stoerungen($data($s), time())[0];
+    t_eq(['Störung · Tornesch–Elmshorn', 'Aktiv', true], [$it['quelle'], $it['badge'], $it['aktiv']], 'Quelle mit Abschnitt, Status aktiv');
+    t_contains('Laut DB InfraGO: seit ', $it['info'], 'Status mit Herkunft');
+    t_contains('(2 Std.) · voraussichtlich bis ', $it['info'], 'Dauer und Ende');
+    t_contains('<div class="zeitbalken" aria-hidden="true"><div class="bar__fill" data-w="25"></div></div>', $it['balken'], 'Zeitbalken');
+    $ab = nb_ch_stoerungen($data($s + ['abgelaufen' => true]), time())[0];
+    t_contains('(2 Std.) · länger als gemeldet', $ab['info'], 'abgelaufen laut Flag');
+    t_contains('zeitbalken zeitbalken--ueber', $ab['balken'], 'Balken voll und gelb');
+    t_contains('länger als gemeldet, Ende war ', nb_ch_stoerungen($data(['ende' => $iso(time() - 600)] + $s), time())[0]['info'], 'Ende vorbei: mit Uhrzeit');
+    t_eq('Tornesch', nb_ch_stoerung_ort(['abschnitte' => [['von' => 'Tornesch', 'bis' => 'Tornesch']]]), 'gleicher Anfang und Ende einmal');
+    t_eq('Pinneberg', nb_ch_stoerung_ort(['betriebsstellen' => ['Pinneberg']]), 'sonst Betriebsstelle');
     t_eq(true, nordbahn_clean_payload(['eilmeldungen' => [], 'stoerungen' => [['key' => 'X', 'abgelaufen' => true]]])['stoerungen'][0]['abgelaufen'], 'Flag ueberlebt die Bereinigung');
     t_eq(false, nordbahn_clean_payload(['eilmeldungen' => [], 'stoerungen' => [['key' => 'X']]])['stoerungen'][0]['abgelaufen'], 'ohne Flag false');
 }
@@ -427,46 +430,50 @@ function test_feed_render_heute_und_ki_text()
     t_contains('<li><div class="feed__time">13.10., 08:11 Uhr</div>', $html, 'alte Stoerung mit Datum');
 }
 
-function test_archiv_eilmeldungen_nach_tagen()
+function test_chronik_eilmeldungen_nach_tagen()
 {
     $now = strtotime('2026-10-16 10:00:00 Europe/Berlin');
-    $items = nb_archiv_eil(['eilmeldungen' => [
+    $data = ['quellen' => ['nordbahn_ok' => true], 'received_at' => gmdate('Y-m-d\TH:i:s\Z', $now), 'eilmeldungen' => [
         ['id' => 'a', 'title' => 'Alt', 'seen_at' => '2026-10-13T06:00:00Z'],
         ['id' => 'b', 'title' => 'Zugausfall RB60', 'seen_at' => '2026-10-16T06:50:00Z', 'ki_titel' => 'RB60 12:22 fällt aus', 'ki_text' => 'Stellwerkdefekt.'],
         ['id' => 'c', 'title' => 'Gestern früh', 'seen_at' => '2026-10-15T05:00:00Z'],
         ['id' => 'd', 'title' => 'Gestern spät', 'seen_at' => '2026-10-15T20:00:00Z'],
-    ]]);
-    $html = nb_render_archiv_eil($items, $now);
+    ], 'eilmeldungen_live' => [['id' => 'b', 'title' => 'Zugausfall RB60', 'stand' => '2026-10-16T06:50:00Z']],
+       'eilmeldungen_log' => ['d' => ['first_live' => '2026-10-15T20:00:00Z', 'last_live' => '2026-10-15T21:30:00Z', 'weg' => '2026-10-15T21:30:00Z']]];
+    $items = nb_chronik_items($data, null, null, null, $now);
+    t_eq(['b', 'd', 'c', 'a'], array_column($items, 'anker'), 'juengste zuerst, Anker aus der id');
+    t_eq(['Aktiv', 'Aufgehoben 23:30', 'Nicht mehr akut', 'Nicht mehr akut'], array_column($items, 'badge'), 'Status aus Live-Liste und Logbuch');
+    t_eq(['Steht noch auf nordbahn.de', 'Von nordbahn.de genommen'], array_slice(array_column($items, 'info'), 0, 2), 'Herkunft des Status');
+    $html = nb_render_chronik($items, $now, 'leer');
     t_eq(3, substr_count($html, '<section'), 'drei Tage, drei Abschnitte');
-    t_eq(['Heute, 16.10.2026', 'Gestern, 15.10.2026', 'Dienstag, 13.10.2026'], t_titles($html), 'Reihenfolge und Tagesnamen');
-    t_contains('<li id="b" class="is-heute"><div class="feed__time">08:50 Uhr</div>', $html, 'heute nur Uhrzeit, markiert, Anker aus der id');
+    preg_match_all('~<h2 class="ch-tag__titel">(.*?)</h2>~', $html, $m);
+    t_eq(['<strong>Heute</strong> · Freitag, 16. Oktober', '<strong>Gestern</strong> · Donnerstag, 15. Oktober', 'Dienstag, 13. Oktober'], $m[1], 'Tagesueberschriften');
+    t_contains('<li id="b" class="ch ch--aktiv"><div class="feed__time">08:50</div><div><p class="ch__kopf"><span class="ch__quelle ch__quelle--eilmeldung">Nordbahn · Eilmeldung</span><span class="ch__status ch__status--aktiv">Aktiv</span></p>', $html, 'Eintrag: Zeit, Quelle, Status');
     t_contains('<p class="feed__meta">Stellwerkdefekt.' . nb_ki_marke() . '</p>', $html, 'KI-Text');
-    t_eq(strpos($html, 'Gestern spät') < strpos($html, 'Gestern früh'), true, 'innerhalb eines Tages juengste zuerst');
-    t_contains('Noch keine Eilmeldung erfasst.', nb_render_archiv_eil([], $now), 'leer');
+    t_contains('<li id="d" class="ch ch--vorbei">', $html, 'aufgehobene tritt zurueck');
+    t_contains('<p class="feed__empty">Noch nichts.</p>', nb_render_chronik([], $now, 'Noch nichts.'), 'leer');
 }
 
-function test_archiv_stoerungen_mit_aktiven()
+function test_chronik_stoerungen_mit_aktiven()
 {
     $now = strtotime('2026-10-16 10:00:00 Europe/Berlin');
-    $data = ['stoerungen' => [['key' => 'AKTIV']], 'stoerungen_verlauf' => [
+    $data = ['stoerungen' => [['key' => 'AKTIV', 'beginn' => '2026-10-16T06:00:00Z']], 'stoerungen_verlauf' => [
         ['key' => 'AKTIV', 'titel' => 'Weichenstörung', 'first_seen' => '2026-10-16T06:00:00Z', 'last_seen' => '2026-10-16T07:58:00Z'],
         ['key' => 'A', 'titel' => 'Signalstörung', 'ki_titel' => 'Störungen in Eidelstedt', 'ki_text' => 'Signal kaputt.', 'first_seen' => '2026-10-16T02:52:00Z', 'last_seen' => '2026-10-16T05:47:00Z'],
         ['key' => 'B', 'titel' => 'Personenunfall', 'first_seen' => '2026-10-13T06:11:00Z', 'last_seen' => '2026-10-13T08:42:00Z'],
     ]];
-    $items = nb_archiv_stoerungen($data);
-    t_eq(3, count($items), 'aktive sind dabei');
-    t_eq(2, count(nb_verlauf_items($data)), 'ohne Schalter wie bisher ohne aktive');
-    $html = nb_render_archiv_stoerungen($items, $now);
-    t_eq(['Heute, 16.10.2026', 'Dienstag, 13.10.2026'], t_titles($html), 'nach Beginn gruppiert');
-    t_eq(strpos($html, 'Weichenstörung') < strpos($html, 'Störungen in Eidelstedt'), true, 'juengster Beginn zuerst');
-    t_contains('<a href="./stoerung/AKTIV/weichenstoerung/">Weichenstörung</a> <span class="dep__ab dep__ab--aktiv">aktiv</span>', $html, 'aktiv markiert, Titel auf die Ereignisseite verlinkt');
-    t_contains('<li id="AKTIV" class="is-heute">', $html, 'Anker aus dem Key');
+    nb_root('./');
+    $items = nb_chronik_items($data, null, null, null, $now);
+    t_eq(['AKTIV', 'A', 'B'], array_column($items, 'anker'), 'aktive sind dabei, juengster Beginn zuerst');
+    t_eq(['Aktiv', 'Aufgehoben 07:47', 'Aufgehoben 10:42'], array_column($items, 'badge'), 'Status');
+    t_eq('Laut DB InfraGO · dauerte 2 Std. 55 Min.', $items[1]['info'], 'Dauer der aufgehobenen');
+    t_eq('./stoerung/AKTIV/weichenstoerung/', $items[0]['link'], 'Titel verlinkt die Ereignisseite');
+    t_eq(['AKTIV'], array_column(nb_chronik_filtern($items, 'aktiv'), 'anker'), 'Filter Aktiv');
+    t_eq(3, count(nb_chronik_filtern($items, 'stoerungen')), 'Filter Stoerungen');
+    t_eq([], nb_chronik_filtern($items, 'nordbahn'), 'Filter Nordbahn ohne Eilmeldung leer');
     t_eq('BZI_33475', nb_anker('BZI_33475'), 'Key bleibt');
     t_eq('a-b-c', nb_anker('a b/c'), 'Sonderzeichen werden Bindestrich');
-    t_contains('dauert an · bisher 2 Std.', $html, 'laufende Dauer bis jetzt');
-    t_contains('bis 07:47 Uhr · 2 Std. 55 Min.<br>Signal kaputt.', $html, 'aufgehobene mit Text');
-    t_contains('<div class="feed__time">08:11 Uhr</div>', $html, 'alte mit Uhrzeit');
-    t_contains('Noch keine Infrastrukturstörung erfasst.', nb_render_archiv_stoerungen([], $now), 'leer');
+    t_eq('7.12., 08:54', nb_ch_zeit(strtotime('2026-12-07 08:54 Europe/Berlin'), strtotime('2026-12-08 08:00 Europe/Berlin')), 'anderer Tag mit Datum');
 }
 
 function test_archiv_seiten()
@@ -482,6 +489,7 @@ function test_archiv_seiten()
     $html = nb_render_seitennav(nb_seite($items, 50, 2), './');
     t_contains('<a class="pager__link" href="./" rel="prev">', $html, 'Neuere fuehrt auf Seite 1 ohne Parameter');
     t_contains('<a class="pager__link" href="./?seite=3" rel="next">', $html, 'Aeltere');
+    t_contains('<a class="pager__link" href="./?zeige=nordbahn&amp;seite=3" rel="next">', nb_render_seitennav(nb_seite($items, 50, 2), nb_chronik_url('./', 'nordbahn')), 'mit Filter');
     t_contains('Seite 2 von 3', $html, 'Position');
     $html = nb_render_seitennav(nb_seite($items, 50, 3), './');
     t_eq(false, strpos($html, 'rel="next"') !== false, 'letzte Seite ohne Aeltere-Link');
@@ -507,13 +515,15 @@ function test_archiv_seiten_nach_ganzen_tagen()
 
 function test_meldungen_tabs_und_kopf()
 {
-    $html = nb_render_meldungen_tabs('../', 'eilmeldungen');
-    t_contains('<nav class="tabs" aria-label="Meldungen filtern"><a class="tabs__tab" href="../aktuell/">Aktiv</a><a class="tabs__tab" href="../news/">Wichtig</a>', $html, 'Aktiv vor Wichtig');
-    t_contains('<a class="tabs__tab" href="../eilmeldungen/" aria-current="page">Eilmeldungen</a>', $html, 'aktiver Tab');
-    t_contains('<a class="tabs__tab" href="../aktuell/" aria-current="page">Aktiv</a>', nb_render_meldungen_tabs('../', 'aktuell'), 'Aktiv als aktiver Tab');
-    $kopf = nb_render_kopf('../', 'eilmeldungen');
-    t_contains('<a class="site-nav__link" href="../news/" aria-current="page">Meldungen</a>', $kopf, 'Meldungen aktiv auf Unterseiten');
-    t_contains('<a class="site-nav__link" href="../news/" aria-current="page">Meldungen</a>', nb_render_kopf('../', 'aktuell'), 'Meldungen aktiv auf /aktuell/');
+    $html = nb_render_chronik_filter(['alle', 'aktiv', 'stoerungen', 'nordbahn'], 'nordbahn', 3);
+    t_contains('<nav class="ch-filter" aria-label="Meldungen filtern"><a class="ch-chip" href="./">Alle</a><a class="ch-chip ch-chip--aktiv" href="./?zeige=aktiv">Aktiv <b>3</b></a>', $html, 'Alle, dann Aktiv mit Zahl');
+    t_contains('<a class="ch-chip" href="./?zeige=nordbahn" aria-current="page">Nordbahn</a>', $html, 'gewaehlter Filter');
+    t_contains('href="./?zeige=aktiv">Aktiv</a>', nb_render_chronik_filter(['alle', 'aktiv'], 'alle', 0), 'ohne Aktives keine Zahl');
+    t_eq('alle', nb_chronik_filter_wert('wichtig', ['alle', 'aktiv']), 'unbekannter Filter wird Alle');
+    t_eq('aktiv', nb_chronik_filter_wert('Aktiv', ['alle', 'aktiv']), 'Grossschreibung egal');
+    $kopf = nb_render_kopf('../', 'ereignis');
+    t_contains('<a class="site-nav__link" href="../aktuell/" aria-current="page">Meldungen</a>', $kopf, 'Meldungen aktiv auf Ereignisseiten');
+    t_contains('<a class="site-nav__link" href="../aktuell/" aria-current="page">Meldungen</a>', nb_render_kopf('../', 'aktuell'), 'Meldungen aktiv auf /aktuell/');
 
     // Ohne Link ist die Lagekarte reine Anzeige
     $karte = nb_render_status_card('status-eil', ['level' => 'warn', 'title' => 'Eilmeldung vor 2 Std.', 'detail' => 'Streckensperrung <Elmshorn>']);
@@ -564,7 +574,7 @@ function test_status_infra_link()
     $data = ['received_at' => T_NOW, 'quellen' => ['strecken_info_ok' => true], 'stoerungen' => [$st, $hinweis]];
     t_eq('./stoerung/BZI_1/signalstoerung-bei-tornesch/', nb_status_infra_link($data), 'eine Stoerung: ihre Seite, Hinweis zaehlt nicht');
     $data['stoerungen'] = [$st, ['key' => 'BZI_3'] + $st];
-    t_eq('./aktuell/', nb_status_infra_link($data), 'mehrere: Liste Aktiv');
+    t_eq('./aktuell/?zeige=aktiv', nb_status_infra_link($data), 'mehrere: Liste Aktiv');
     $data['stoerungen'] = [$hinweis];
     t_eq('', nb_status_infra_link($data), 'nur Hinweise: kein Link');
     t_eq('', nb_status_infra_link([]), 'ohne Daten kein Link');
@@ -748,10 +758,12 @@ function test_wichtig_items_und_startseite()
             ['id' => 'em-2', 'title' => 'Ersatzverkehr RB71', 'seen_at' => $iso($jetzt - 900), 'ki_titel' => 'RB71: Ersatzverkehr Elmshorn – Wrist bis 18 Uhr', 'ki_text' => 'Busse fahren ab Bahnhofsvorplatz.'],
         ],
     ];
-    $items = nb_wichtig_items($data, $jetzt);
-    t_eq(['em-2', 'LAEUFT', 'GROSS', 'ALT'], array_map(function ($it) { return $it['art'] === 'stoerung' ? $it['key'] : $it['id']; }, $items), 'wichtige Meldungen, juengste zuerst, ohne kleine Stoerung und einzelnen Ausfall');
-    t_eq(true, $items[1]['aktiv'], 'laufende Stoerung markiert');
-
+    nb_root('./');
+    $items = [
+        ['art' => 'eilmeldung', 'ts' => $jetzt - 900, 'titel' => 'RB71: Ersatzverkehr Elmshorn – Wrist bis 18 Uhr', 'text' => 'Busse fahren ab Bahnhofsvorplatz.', 'link' => nb_link('eilmeldung', 'em-2', 'RB71: Ersatzverkehr Elmshorn – Wrist bis 18 Uhr'), 'id' => 'em-2'],
+        null,
+        ['art' => 'stoerung', 'ts' => $jetzt - 7200, 'titel' => 'Ausfälle bei Tornesch', 'text' => 'Weiche klemmte.', 'link' => nb_link('stoerung', 'GROSS', 'Ausfälle bei Tornesch'), 'key' => 'GROSS', 'start' => $jetzt - 7200, 'ende' => $jetzt - 3600, 'aktiv' => false],
+    ];
     $html = nb_render_wichtig_eintrag($items[0], $jetzt);
     t_contains('<p class="feed__kicker feed__kicker--eilmeldung">Eilmeldung</p><p class="feed__title"><a href="./eilmeldung/em-2/rb71-ersatzverkehr-elmshorn-wrist-bis-18-uhr/">RB71: Ersatzverkehr Elmshorn – Wrist bis 18 Uhr</a></p>', $html, 'Eilmeldung mit Rubrik und Link');
     t_contains('<p class="feed__kicker feed__kicker--stoerung">St&ouml;rung</p><p class="feed__title"><a href="./stoerung/GROSS/ausfaelle-bei-tornesch/">Ausfälle bei Tornesch</a></p><p class="feed__meta">bis 09:00 Uhr · 1 Std.<br>Weiche klemmte.' . nb_ki_marke() . '</p>', nb_render_wichtig_eintrag($items[2], $jetzt), 'Stoerung mit Ende, Dauer und Text');
@@ -760,57 +772,47 @@ function test_wichtig_items_und_startseite()
     t_eq(true, $markiert['stoerungen'][0]['wichtig'], 'laufende Stoerung markiert');
     t_eq(false, $markiert['stoerungen_verlauf'][2]['wichtig'], 'kleine Stoerung nicht markiert');
     t_eq([false, true], array_column($markiert['eilmeldungen'], 'wichtig'), 'Eilmeldungen markiert');
-
-    $news = nb_render_news(array_slice($items, 0, 2), $jetzt);
-    t_contains('<h2 class="section__title">Heute, 15.10.2026</h2>', $news, 'Tagesabschnitt');
-    t_contains('St&ouml;rung <span class="dep__ab dep__ab--aktiv">aktiv</span>', $news, 'laufende Stoerung in der Rubrikzeile');
 }
 
-function test_aktuelle_meldungen()
+function test_chronik_hvv_und_pendler()
 {
     $jetzt = nb_ts(T_NOW);
     $iso = function ($ts) { return gmdate('Y-m-d\TH:i:s\Z', $ts); };
-    $data = [
-        'stoerungen' => [['key' => 'LAEUFT', 'titel' => 'Signalstörung', 'beginn' => $iso($jetzt - 1800)]],
-        'stoerungen_verlauf' => [
-            ['key' => 'LAEUFT', 'titel' => 'Signalstörung', 'first_seen' => $iso($jetzt - 1800), 'last_seen' => $iso($jetzt)],
-            ['key' => 'GERADE', 'titel' => 'Weichenstörung', 'first_seen' => $iso($jetzt - 5400), 'last_seen' => $iso($jetzt - 1200), 'ki_titel' => 'Verspätungen bei Tornesch'],
-            ['key' => 'GESTERN', 'titel' => 'Oberleitung', 'first_seen' => $iso($jetzt - 86400), 'last_seen' => $iso($jetzt - 80000)],
-        ],
-        'eilmeldungen_live' => [],
-        'eilmeldungen' => [
-            ['id' => 'em-neu', 'title' => 'Zugausfall RB61', 'seen_at' => $iso($jetzt - 600), 'ki_titel' => 'RB61 7:42 fällt aus'],
-            ['id' => 'em-alt', 'title' => 'Zugausfall RB71', 'seen_at' => $iso($jetzt - 5 * 3600)],
-        ],
+    $live = [
+        ['id' => 'U', 'titel' => 'S3: Signalstörung', 'text' => 'Ausfälle.', 'geplant' => false, 'aktiv' => true, 'von' => $iso($jetzt - 300), 'bis' => $iso($jetzt + 3600), 'linien' => ['S3'], 'link' => 'https://hvv.de/x'],
+        ['id' => 'U2', 'titel' => 'S3: Signalstörung (Update)', 'text' => '', 'geplant' => false, 'aktiv' => true, 'von' => $iso($jetzt - 300), 'bis' => $iso($jetzt + 3600), 'linien' => ['S3']],
+        ['id' => 'P', 'titel' => 'Bauarbeiten', 'text' => '', 'geplant' => true, 'aktiv' => true, 'von' => $iso($jetzt - 86400), 'bis' => $iso($jetzt + 86400), 'linien' => ['S3']],
     ];
-    $hvv = [
-        ['id' => 'U', 'titel' => 'S3: Signalstörung', 'text' => '', 'geplant' => false, 'aktiv' => true, 'von' => $iso($jetzt - 300), 'bis' => $iso($jetzt + 3600), 'linien' => ['S3']],
-        ['id' => 'P1', 'titel' => 'Hohes Fahrgastaufkommen', 'text' => '', 'geplant' => true, 'aktiv' => true, 'von' => $iso($jetzt - 86400), 'bis' => $iso($jetzt + 2 * 86400), 'linien' => ['S3', 'S5']],
-        ['id' => 'P2', 'titel' => 'Hohes Fahrgastaufkommen erwartet', 'text' => '', 'geplant' => true, 'aktiv' => true, 'von' => $iso($jetzt - 86400), 'bis' => $iso($jetzt + 2 * 86400), 'linien' => ['S3', 'S5']],
-        ['id' => 'K', 'titel' => 'Bauarbeiten', 'text' => '', 'geplant' => true, 'aktiv' => false, 'von' => $iso($jetzt + 3 * 86400), 'bis' => $iso($jetzt + 5 * 86400), 'linien' => ['RB61']],
-        ['id' => 'X', 'titel' => 'Vorbei', 'text' => '', 'geplant' => false, 'aktiv' => false, 'von' => $iso($jetzt - 7200), 'bis' => $iso($jetzt - 3600), 'linien' => ['S3']],
-    ];
-    $liste = nb_aktuelle_meldungen($data, $hvv, $jetzt);
-    t_eq(['U', 'em-neu', 'GERADE'], array_map(function ($it) { return $it['id'] ?? $it['key'] ?? $it['meldung']['id']; }, $liste), 'aktuelle HVV-Meldung, neue Eilmeldung, gerade aufgehobene Stoerung, juengste zuerst; ohne laufende, alte, geplante und abgelaufene');
+    $log = ['ALT' => ['titel' => 'S3: Weichenstörung', 'text' => '', 'linien' => ['S3'], 'von' => $iso($jetzt - 7200), 'bis' => '', 'link' => '', 'first_seen' => $jetzt - 7200, 'last_seen' => $jetzt - 3600]];
+    $hvv = nb_ch_hvv($log, $live, $jetzt);
+    t_eq(['hvv-U', 'hvv-ALT'], array_column($hvv, 'anker'), 'aktive aus dem Stand, beendete aus dem Logbuch; Doppelte und geplante raus');
+    t_eq(['Aktiv bis 11:00', 'Beendet 09:00'], array_column($hvv, 'badge'), 'Status');
+    t_eq(['HVV · S3', 'Laut HVV', true], [$hvv[0]['quelle'], $hvv[0]['info'], $hvv[0]['extern']], 'Quelle, Herkunft, externer Link');
+    $ohneStand = nb_ch_hvv(['N' => ['titel' => 'Neu', 'linien' => ['S3'], 'von' => '', 'bis' => '', 'first_seen' => $jetzt - 600, 'last_seen' => $jetzt - 120]], null, $jetzt);
+    t_eq(true, $ohneStand[0]['aktiv'], 'ohne frischen Stand: kurz nach dem letzten Sehen noch aktiv');
 
-    $hvv[] = ['id' => 'U2', 'titel' => 'S3: Signalstörung (Update)', 'text' => '', 'geplant' => false, 'aktiv' => true, 'von' => $iso($jetzt - 300), 'bis' => $iso($jetzt + 3600), 'linien' => ['S3']];
-    t_eq(1, substr_count(nb_render_aktuelle_meldungen(nb_aktuelle_meldungen($data, $hvv, $jetzt), $jetzt), 'S3: Signalstörung'), 'Doppelte HVV-Meldung nur einmal');
-    $html = nb_render_aktuelle_meldungen($liste, $jetzt);
-    t_contains('<ol class="feed" id="meldungen-feed">', $html, 'Liste');
-    t_contains('<li class="is-heute" data-weg-id="eil:em-neu">', $html, 'Eilmeldung traegt ihre Kennung zum Ausblenden');
-    t_contains('<li class="is-heute" data-weg-id="st:GERADE">', $html, 'Stoerung traegt ihre Kennung zum Ausblenden');
-    t_contains('<li class="is-heute" data-weg-id="hvv:U">', $html, 'HVV-Meldung traegt ihre Kennung zum Ausblenden');
-    t_contains('</div><button type="button" class="feed__weg" aria-label="Eilmeldung ausblenden" title="Diese Meldung f&uuml;r mich ausblenden" hidden>&times;</button></li>', $html, 'Knopf zum Ausblenden, bis zum Script versteckt');
-    t_contains('aria-label="Störung ausblenden"', $html, 'Knopf bei der Stoerung');
-    t_contains('aria-label="HVV-Meldung ausblenden"', $html, 'Knopf bei der HVV-Meldung');
-    t_eq(3, substr_count($html, 'class="feed__weg"'), 'jede der drei Meldungen hat einen Knopf');
-    t_eq(false, strpos(nb_render_news(nb_wichtig_items($data, $jetzt), $jetzt), 'feed__weg'), 'auf /news/ kein Knopf zum Ausblenden');
-    t_eq(false, strpos(nb_render_hvv_eintrag($hvv[0], $jetzt), 'feed__weg'), 'HVV-Eintrag ohne Flag ohne Knopf');
-    t_eq(false, strpos(nb_render_aktuelle_meldungen($liste, $jetzt, false), 'data-weg-id'), 'auf /aktuell/ ohne Knopf und Kennung');
+    $pd = ['meldungen' => [
+        ['id' => 'p1', 'status' => 'frei', 'thema' => 'lage', 'bhf' => 'ATM', 'zug' => '', 'text' => 'Durchsage: 15 Minuten', 'ts' => $jetzt - 600, 'bis' => $jetzt + 3000, 'stimmt' => ['a' => 1, 'b' => 1], 'nein' => []],
+        ['id' => 'p2', 'status' => 'frei', 'thema' => 'tipp', 'bhf' => 'STRECKE', 'zug' => '', 'text' => 'Abgelaufen', 'ts' => $jetzt - 7200, 'bis' => $jetzt - 3600, 'stimmt' => ['a' => 1], 'nein' => []],
+        ['id' => 'p3', 'status' => 'frei', 'thema' => 'lage', 'bhf' => 'STRECKE', 'zug' => '', 'text' => 'Erledigt', 'ts' => $jetzt - 5400, 'bis' => $jetzt - 1800, 'stimmt' => [], 'nein' => ['x' => 1, 'y' => 1]],
+        ['id' => 'p4', 'status' => 'gemeldet', 'thema' => 'lage', 'bhf' => 'STRECKE', 'zug' => '', 'text' => 'Ausgeblendet', 'ts' => $jetzt - 300, 'bis' => $jetzt + 3000],
+        ['id' => 'p5', 'status' => 'wartet', 'thema' => 'lage', 'bhf' => 'STRECKE', 'zug' => '', 'text' => 'Wartet', 'ts' => $jetzt - 300, 'bis' => $jetzt + 3000],
+    ]];
+    $p = nb_ch_pendler($pd, $jetzt);
+    t_eq(['pd-p1', 'pd-p2', 'pd-p3'], array_column($p, 'anker'), 'nur freigegebene, auch beendete');
+    t_eq(['Aktiv', 'Abgelaufen 09:00', 'Beendet 09:30'], array_column($p, 'badge'), 'Status: aktiv, abgelaufen, von Pendlern beendet');
+    t_eq(['Ungeprüft · aktiv bis 10:50', 'Ungeprüft · 1× bestätigt', 'Ungeprüft'], array_column($p, 'info'), 'Statuszeile');
+    t_eq('Pendler · Lage unterwegs · Tornesch', $p[0]['quelle'], 'Quelle mit Thema und Bahnhof');
+    $html = nb_render_chronik_eintrag($p[0], '10:20');
+    t_contains('<div class="pd__aktionen" data-pd-knoepfe="p1"></div>', $html, 'Platz fuer die Knoepfe bei aktiven');
+    t_contains('<p class="feed__title ch__text">Durchsage: 15 Minuten</p>', $html, 'Text als Titel, ohne Link');
+    t_eq(false, strpos(nb_render_chronik_eintrag($p[1], '08:20'), 'data-pd-knoepfe'), 'abgelaufene ohne Knoepfe');
 
-    $ruhig = nb_aktuelle_meldungen(['stoerungen' => [], 'stoerungen_verlauf' => [], 'eilmeldungen' => [], 'eilmeldungen_live' => []], null, $jetzt);
-    t_eq('', nb_render_aktuelle_meldungen($ruhig, $jetzt), 'ruhige Lage: nichts, der Bereich wird ausgeblendet');
-    t_eq([], nb_aktuelle_meldungen(['stoerungen' => [], 'stoerungen_verlauf' => [], 'eilmeldungen' => [], 'eilmeldungen_live' => []], array_slice($hvv, 1, 3), $jetzt), 'nur geplante: nichts');
+    $alle = nb_chronik_items(['stoerungen' => [], 'stoerungen_verlauf' => [], 'eilmeldungen' => [], 'eilmeldungen_live' => []], $log, $live, $pd, $jetzt);
+    t_eq(['hvv-U', 'pd-p1', 'pd-p3', 'hvv-ALT', 'pd-p2'], array_column($alle, 'anker'), 'alle Quellen in einer Liste, juengste zuerst');
+    t_eq(['hvv-U', 'pd-p1'], array_column(nb_chronik_filtern($alle, 'aktiv'), 'anker'), 'Filter Aktiv');
+    t_eq(['pd-p1', 'pd-p3', 'pd-p2'], array_column(nb_chronik_filtern($alle, 'pendler'), 'anker'), 'Filter Pendler');
+    t_eq(2, count(nb_chronik_items(['eilmeldungen' => []], $log, $live, null, $jetzt)), 'Pendler aus: keine Pendlermeldungen');
 }
 
 function test_eil_karte_hinweis_nur_bis_zwoelf_stunden()
@@ -837,7 +839,7 @@ function test_eilmeldung_nicht_mehr_auf_nordbahn_de_ist_erledigt()
         ],
         'eilmeldungen_live' => [['id' => 'em-da', 'title' => 'RB61: Zugausfall', 'stand' => $iso($jetzt - 3 * 3600), 'link' => 'https://www.nordbahn.de/x/']],
     ];
-    $ids = function ($d) use ($jetzt) { return array_map(function ($it) { return $it['id']; }, nb_aktuelle_meldungen($d, null, $jetzt)); };
+    $ids = function ($d) use ($jetzt) { return array_column(nb_chronik_filtern(nb_chronik_items($d, null, null, null, $jetzt), 'aktiv'), 'anker'); };
     t_eq(['em-da'], $ids($data), 'von nordbahn.de entfernte Eilmeldung ist nicht mehr aktuell');
     $k = nb_status_eil($data, nb_items($data), $jetzt);
     t_eq('Eilmeldung vor 3 Std.', $k['title'], 'Lagekarte nennt die noch gelistete Meldung');
@@ -845,7 +847,7 @@ function test_eilmeldung_nicht_mehr_auf_nordbahn_de_ist_erledigt()
     t_eq('./eilmeldung/em-da/rb61-zugausfall/', nb_status_eil_link($data, nb_items($data), $jetzt), 'Lagekarte fuehrt zur akuten Meldung');
     $zwei = $data;
     $zwei['eilmeldungen_live'][] = ['id' => 'em-weg', 'title' => 'RB 71: Streckensperrung Dauenhof - Wrist', 'stand' => $iso($jetzt - 2 * 3600), 'link' => 'https://www.nordbahn.de/y/'];
-    t_eq('./aktuell/', nb_status_eil_link($zwei, nb_items($zwei), $jetzt), 'mehrere akute Eilmeldungen: Lagekarte fuehrt zu /aktuell/');
+    t_eq('./aktuell/?zeige=aktiv', nb_status_eil_link($zwei, nb_items($zwei), $jetzt), 'mehrere akute Eilmeldungen: Lagekarte fuehrt zu den aktiven Meldungen');
 
     $data['eilmeldungen_live'] = [];
     t_eq([], $ids($data), 'nichts mehr gelistet: keine aktuelle Eilmeldung');
@@ -870,7 +872,7 @@ function test_eilmeldung_bleibt_akut_solange_live()
         'eilmeldungen'      => [$alt],
         'eilmeldungen_live' => [['id' => 'em-altona', 'title' => $alt['title'], 'stand' => $iso($jetzt - 30 * 3600), 'link' => 'https://www.nordbahn.de/x/']],
     ];
-    $ids = function ($d) use ($jetzt) { return array_map(function ($it) { return $it['id']; }, nb_aktuelle_meldungen($d, null, $jetzt)); };
+    $ids = function ($d) use ($jetzt) { return array_column(nb_chronik_filtern(nb_chronik_items($d, null, null, null, $jetzt), 'aktiv'), 'anker'); };
     t_eq(['em-altona'], $ids($data), '30 Stunden alt, aber noch auf nordbahn.de: aktuell');
     t_eq('warn', nb_status_eil($data, nb_items($data), $jetzt)['level'], 'Lagekarte zeigt sie weiter');
     nb_root('./');

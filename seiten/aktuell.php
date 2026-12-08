@@ -1,12 +1,10 @@
 <?php
 /**
- * Aktive Meldungen (/aktuell/): was gerade gilt, ohne Wichtig-Filter und ohne
- * Wegklicken. Laufende Infrastrukturstoerungen als Karten, ein gueltiger
- * Baufahrplan, darunter die aktuellen Meldungen wie auf der Startseite
- * (nb_aktuelle_meldungen: akute Eilmeldungen laut nb_eil_akut, gerade
- * aufgehobene Stoerungen, gueltige HVV-Meldungen) und der Ausblick auf geplante
- * Fahrplanaenderungen (nb_ausblick). Erreichbar ueber "Meldungen" in der
- * Navigation, Reiter "Aktiv". Rein server-seitig.
+ * Meldungen (/aktuell/): alle Meldungen als Chronik, ein Abschnitt je Tag, juengste
+ * zuerst (inc/chronik.php). Darueber die Filterreihe ?zeige=alle|aktiv|stoerungen|
+ * nordbahn|pendler|hvv und der Block "Fahrplanänderungen". Die frueheren Seiten
+ * /news/, /eilmeldungen/ und /stoerungen/ leiten auf die passenden Filter um.
+ * Rein server-seitig; pendler.js setzt nur die Knoepfe an aktive Pendlermeldungen.
  */
 
 require __DIR__ . '/../inc/store.php';
@@ -22,20 +20,63 @@ $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $data = nordbahn_dataset();
 $now = time();
-$teile = nb_stoerungen_teilen($data['stoerungen'] ?? []);
-$stoerungen = $teile['stoerungen'];
-$hinweise = $teile['hinweise'];
-$bau = nb_baufahrplan($data, $now);
 $gfAktiv = gf_aktiv();
-$gf = $gfAktiv ? nb_read_geofox() : null;
-$meldungen = nb_aktuelle_meldungen($data, $gfAktiv ? ($gf['s3']['meldungen'] ?? []) : null, $now);
-$ausblick = nb_ausblick($data, $now);
-$ruhig = !$stoerungen && !$hinweise && !$bau && !$meldungen;
+$pendlerAn = nordbahn_pendler_an();
+$hvvLog = null;
+$hvvLive = null;
+if ($gfAktiv) {
+    $hvvLog = nordbahn_read_json(GF_HVV_LOG);
+    $hvvLog = is_array($hvvLog) ? $hvvLog : [];
+    $gf = nb_read_geofox();
+    $hvvLive = $gf !== null ? ($gf['s3']['meldungen'] ?? []) : null;
+}
+$pendler = null;
+if ($pendlerAn) {
+    if (!function_exists('nb_pd_lesen')) {
+        if (!defined('NORDBAHN_PENDLER_LIB')) {
+            define('NORDBAHN_PENDLER_LIB', true);
+        }
+        require_once __DIR__ . '/../api/pendler.php';
+    }
+    $pendler = nb_pd_lesen();
+}
 
-$pageUrl = SITE_URL . '/aktuell/';
-$title = 'Aktive Meldungen zur Nordbahn RB60/RB61/RB71 – was gerade gilt';
-$description = 'Was gerade auf den Nordbahn-Linien zwischen Hamburg, Pinneberg, Elmshorn, Itzehoe und Wrist gilt: laufende Infrastrukturstörungen, Baufahrplan, aktuelle Eilmeldungen, gerade aufgehobene Störungen'
-    . ($gfAktiv ? ' und gültige HVV-Meldungen' : '') . '. Ohne Filter, alle Meldungen.';
+$filter = array_values(array_filter(array_keys(NB_CHRONIK_FILTER), function ($f) use ($gfAktiv, $pendlerAn) {
+    return ($f !== 'hvv' || $gfAktiv) && ($f !== 'pendler' || $pendlerAn);
+}));
+$zeige = nb_chronik_filter_wert($_GET['zeige'] ?? '', $filter);
+$alle = nb_chronik_items($data, $hvvLog, $hvvLive, $pendler, $now);
+$plan = nb_chronik_plan($data, $now);
+$aktivZahl = count(nb_chronik_filtern($alle, 'aktiv')) + count(array_filter($plan, function ($p) { return $p['aktiv']; }));
+$liste = nb_chronik_filtern($alle, $zeige);
+$blatt = nb_seite($liste, NB_CHRONIK_PRO_SEITE, $_GET['seite'] ?? 1, function ($it) { return $it['ts']; });
+if ($blatt['seite'] === 1 && in_array($zeige, ['alle', 'aktiv', 'nordbahn'], true)) {
+    $plan = $zeige === 'aktiv' ? array_values(array_filter($plan, function ($p) { return $p['aktiv']; })) : $plan;
+} else {
+    $plan = [];
+}
+$leer = [
+    'alle'       => 'Noch keine Meldung erfasst.',
+    'aktiv'      => 'Gerade ist nichts aktiv: keine Störung, keine Eilmeldung' . ($gfAktiv ? ', keine HVV-Meldung' : '') . ($pendlerAn ? ', keine Pendlermeldung' : '') . '.',
+    'stoerungen' => 'Noch keine Infrastrukturstörung erfasst.',
+    'nordbahn'   => 'Noch keine Eilmeldung erfasst.',
+    'pendler'    => 'In den letzten sieben Tagen keine Pendlermeldung.',
+    'hvv'        => 'In den letzten sieben Tagen keine HVV-Meldung.',
+][$zeige];
+
+$basis = SITE_URL . '/aktuell/';
+$pageUrl = nb_chronik_url($basis, $zeige, $blatt['seite']);
+$titel = [
+    'alle'       => 'Meldungen zur Nordbahn RB60/RB61/RB71 – Störungen, Eilmeldungen, Pendler',
+    'aktiv'      => 'Aktive Meldungen zur Nordbahn RB60/RB61/RB71 – was gerade gilt',
+    'stoerungen' => 'Infrastrukturstörungen RB60/RB61/RB71 – Archiv Hamburg, Pinneberg, Elmshorn, Itzehoe, Wrist',
+    'nordbahn'   => 'Eilmeldungen der Nordbahn – Archiv RB60/RB61/RB71 Hamburg, Pinneberg, Elmshorn, Itzehoe, Wrist',
+    'pendler'    => 'Pendlermeldungen zur Nordbahn RB60/RB61/RB71',
+    'hvv'        => 'HVV-Meldungen zur S3 und zu den Hamburger Bahnhöfen',
+][$zeige];
+$title = $titel . ($blatt['seite'] > 1 ? ' – Seite ' . $blatt['seite'] : '');
+$description = 'Alle Meldungen zu den Nordbahn-Linien zwischen Hamburg, Pinneberg, Elmshorn, Itzehoe und Wrist nach Tagen: Infrastrukturstörungen, Eilmeldungen der Nordbahn'
+    . ($gfAktiv ? ', HVV-Meldungen' : '') . ($pendlerAn ? ', Hinweise von Pendlern' : '') . '. Mit Status, ob eine Meldung noch gilt, und Filter nach Quelle.';
 $jsonLd = [
     '@context' => 'https://schema.org',
     '@type' => 'CollectionPage',
@@ -45,6 +86,7 @@ $jsonLd = [
     'inLanguage' => 'de',
     'isPartOf' => ['@type' => 'WebSite', 'name' => 'Bahn-Pinneberg.de', 'url' => SITE_URL . '/'],
 ];
+$hier = nb_chronik_url('./', $zeige);
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -54,7 +96,13 @@ $jsonLd = [
 <title><?= nb_e($title) ?></title>
 <meta name="description" content="<?= nb_e($description) ?>">
 <link rel="canonical" href="<?= nb_e($pageUrl) ?>">
-<meta name="robots" content="index, follow">
+<?php if ($blatt['seite'] > 1): ?>
+<link rel="prev" href="<?= nb_e(nb_chronik_url($basis, $zeige, $blatt['seite'] - 1)) ?>">
+<?php endif; ?>
+<?php if ($blatt['seite'] < $blatt['seiten']): ?>
+<link rel="next" href="<?= nb_e(nb_chronik_url($basis, $zeige, $blatt['seite'] + 1)) ?>">
+<?php endif; ?>
+<meta name="robots" content="<?= in_array($zeige, ['alle', 'stoerungen', 'nordbahn'], true) ? 'index' : 'noindex' ?>, follow">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
@@ -79,82 +127,23 @@ $jsonLd = [
 
 <?= nb_render_kopf($root, 'aktuell') ?>
 
-<main class="wrap">
+<main class="wrap" id="chronik" data-chronik data-root="<?= $root ?>">
 	<div class="page-head">
 		<div>
 			<h1>Meldungen</h1>
 		</div>
 	</div>
 
-<?= nb_render_meldungen_tabs($root, 'aktuell') ?>
+<?= nb_render_chronik_filter($filter, $zeige, $aktivZahl) ?>
 
-<?php if ($ruhig): ?>
-	<section class="section">
-		<ol class="feed card"><li><p class="feed__empty">Gerade ist nichts los: keine Infrastrukturst&ouml;rung, <?= $ausblick ? '' : 'kein Baufahrplan, ' ?>keine aktuelle Eilmeldung<?= $gfAktiv ? ', keine HVV-Meldung' : '' ?>.<?= $ausblick ? ' Was die Nordbahn an Fahrplan&auml;nderungen plant, steht unten.' : '' ?></p></li></ol>
-	</section>
-<?php endif; ?>
-
-<?php if ($bau): ?>
-	<section class="section">
-		<h2 class="section__title">Baufahrplan</h2>
-		<div class="card aktuell__bau">
-			<p><strong>Nordbahn f&auml;hrt nach Baufahrplan.</strong> <?= nb_e(nb_baufahrplan_text($bau)) ?><?= !empty($bau['link']) ? ' &middot; <a href="' . nb_e($bau['link']) . '" rel="noopener nofollow">Sonderfahrplan bei der Nordbahn &#8599;</a>' : '' ?></p>
-		</div>
-	</section>
-<?php endif; ?>
-
-<?php if ($stoerungen): ?>
-	<section class="section">
-		<h2 class="section__title">Laufende Infrastrukturst&ouml;rungen</h2>
-		<ul class="incidents">
-<?php foreach ($stoerungen as $st): ?>
-			<?= nb_render_incident($st) ?>
-
-<?php endforeach; ?>
-		</ul>
-	</section>
-<?php endif; ?>
-
-<?php if ($hinweise): ?>
-	<section class="section">
-		<h2 class="section__title">Hinweise ohne sp&uuml;rbare Folgen</h2>
-		<ul class="incidents">
-<?php foreach ($hinweise as $st): ?>
-			<?= nb_render_incident($st) ?>
-
-<?php endforeach; ?>
-		</ul>
-	</section>
-<?php endif; ?>
-
-<?php if ($meldungen): ?>
-	<section class="section">
-		<h2 class="section__title">Aktuelle Meldungen</h2>
-		<div class="card meldungen"><?= nb_render_aktuelle_meldungen($meldungen, $now, false) ?></div>
-	</section>
-<?php endif; ?>
-
-<?php if (nordbahn_pendler_an()): ?>
-	<section class="section" id="pendler" aria-labelledby="pendler-h">
-		<div class="section__head">
-			<h2 class="section__title" id="pendler-h">Von Pendlern</h2>
-		</div>
-		<div class="card meldungen pd-start" data-pendler-liste data-root="<?= $root ?>" hidden></div>
-		<noscript><p class="notice">Pendlermeldungen brauchen JavaScript.</p></noscript>
-	</section>
-
-<?php endif; ?>
-<?php if ($ausblick): ?>
-	<section class="section">
-		<h2 class="section__title">Geplante Fahrplan&auml;nderungen</h2>
-		<div class="card meldungen"><?= nb_render_ausblick($ausblick) ?></div>
-	</section>
-<?php endif; ?>
+<?= nb_render_chronik_plan($plan) ?>
+<?= ($plan && !$blatt['items']) ? '' : nb_render_chronik($blatt['items'], $now, $leer) ?>
+<?= nb_render_seitennav($blatt, $hier) ?>
 
 </main>
 
 <?php $current = 'aktuell'; require __DIR__ . '/../inc/footer.php'; ?>
-<?php if (nordbahn_pendler_an()): ?>
+<?php if ($pendlerAn): ?>
 <script src="<?= $root ?>assets/js/pendler.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/pendler.js') ?>" defer></script>
 <?php endif; ?>
 </body>

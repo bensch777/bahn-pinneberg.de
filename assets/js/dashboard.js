@@ -389,7 +389,7 @@
 			wer = list.slice(0, 2).map(stoerungTitel).join(' · ') + (list.length > 2 ? ' · ' + plural(list.length - 2, 'weitere', 'weitere') : '');
 		}
 		// Ziel der Karte (wie nb_status_infra_link): eine Stoerung ihre Seite, mehrere die Liste "Aktiv"
-		var infraLink = list.length === 1 && list[0].key ? ereignisLink('stoerung', list[0].key, stoerungTitel(list[0])) : root() + 'aktuell/';
+		var infraLink = list.length === 1 && list[0].key ? ereignisLink('stoerung', list[0].key, stoerungTitel(list[0])) : root() + 'aktuell/?zeige=aktiv';
 		if (!hasData) setStatus('status-infra', 'unknown', 'Noch keine Daten');
 		else if (list.length === 0 && (ok || hinweise)) setStatus('status-infra', 'ok', 'Keine Infrastrukturstörung', hinweise ? plural(hinweise, 'Hinweis ohne Folgen', 'Hinweise ohne Folgen') : '');
 		else if (list.length === 0) setStatus('status-infra', 'unknown', 'Störungsdaten gerade nicht abrufbar', 'strecken-info.de antwortet nicht');
@@ -411,7 +411,7 @@
 			var akutMs = isNaN(akut.stand) ? akut.ms : akut.stand;
 			setStatus('status-eil', now - akutMs < 3600 * 1000 ? 'alert' : 'warn', 'Eilmeldung ' + relTime(akutMs), akut.title,
 				// wie nb_status_eil_link: eine akute ihre Seite, mehrere die Liste unter /aktuell/
-				akutListe.length > 1 ? root() + 'aktuell/' : (akut.id ? ereignisLink('eilmeldung', akut.id, akut.title || akut.id) : ''));
+				akutListe.length > 1 ? root() + 'aktuell/?zeige=aktiv' : (akut.id ? ereignisLink('eilmeldung', akut.id, akut.title || akut.id) : ''));
 		}
 
 		alertState.stoerungen = list.length;
@@ -1403,7 +1403,7 @@
 	function renderPendlerStart() {
 		var box = document.getElementById('pendler-start');
 		if (!box || !window.nbPendler) return;
-		window.nbPendler.liste(box, { max: 3, alleUrl: urls.root + 'aktuell/#pendler' });
+		window.nbPendler.liste(box, { max: 3, alleUrl: urls.root + 'aktuell/?zeige=pendler' });
 		wegAnwenden();
 	}
 

@@ -67,6 +67,9 @@ const GF_STADT = [
 const GF_STADT_DEFAULT = 'hbf';
 define('GF_CACHE', NORDBAHN_CACHE_DIR . '/geofox-' . GF_STADT_DEFAULT . '.json');
 define('GF_MELDUNGEN_CACHE', NORDBAHN_CACHE_DIR . '/geofox-meldungen.json');
+// Logbuch der ungeplanten HVV-Meldungen fuer die Chronik unter /aktuell/ (gf_hvv_log_update)
+define('GF_HVV_LOG', NORDBAHN_CACHE_DIR . '/hvv-log.json');
+const GF_HVV_LOG_TAGE = 7;
 const GF_S3_KURS_MAX = 12;       // Laufweg-Abfragen (departureCourse) je Aufbereitung fuer die Ankunftszeit
 define('GF_S3_KURS_CACHE', NORDBAHN_CACHE_DIR . '/geofox-s3-kurse.json');
 define('GF_STATIONEN_CACHE', NORDBAHN_CACHE_DIR . '/geofox-stationen.json');
@@ -1644,11 +1647,57 @@ function gf_announcements_cached($fetch, DateTime $now, ?array $zugang = null)
     $meldungen = gf_announcements($fetch, $now, GF_LINIEN, $zugang);
     if ($meldungen !== null) {
         nordbahn_write_json(GF_MELDUNGEN_CACHE, ['fetched_at' => $now->format('c'), 'meldungen' => $meldungen]);
+        gf_hvv_log_update($meldungen, $ts);
 
         return $meldungen;
     }
 
     return is_array($cache) && is_array($cache['meldungen'] ?? null) ? $cache['meldungen'] : null;
+}
+
+/** Ein Eintrag des HVV-Logbuchs aus einer Meldung (gf_clean_meldung); $alt: bisheriger Eintrag oder null. */
+function gf_hvv_log_eintrag(array $m, $now, ?array $alt)
+{
+    return [
+        'titel'      => (string) ($m['titel'] ?? ''),
+        'text'       => nordbahn_text($m['text'] ?? '', 600),
+        'linien'     => array_values((array) ($m['linien'] ?? [])),
+        'von'        => (string) ($m['von'] ?? ''),
+        'bis'        => (string) ($m['bis'] ?? ''),
+        'link'       => (string) ($m['link'] ?? ''),
+        'first_seen' => (int) ($alt['first_seen'] ?? $now),
+        'last_seen'  => (int) $now,
+    ];
+}
+
+/**
+ * Logbuch der HVV-Meldungen: je ID Titel, Text, Linien, Zeitraum und wann sie zuerst und
+ * zuletzt aktiv gesehen wurde. Nur ungeplante, aktive Meldungen (wie bisher unter
+ * /aktuell/); geplante nennen oft den Zeitraum der Ankuendigung. Was GF_HVV_LOG_TAGE
+ * nicht mehr gesehen wurde, faellt heraus. Die Chronik zeigt eine Meldung als aktiv,
+ * solange sie im frischen Stand steht, danach als beendet zum letzten Sehen.
+ */
+function gf_hvv_log_update(array $meldungen, $now)
+{
+    $log = nordbahn_read_json(GF_HVV_LOG);
+    if (!is_array($log)) {
+        $log = [];
+    }
+    foreach ($meldungen as $m) {
+        if (!is_array($m) || empty($m['id']) || empty($m['aktiv']) || !empty($m['geplant'])) {
+            continue;
+        }
+        $id = (string) $m['id'];
+        $log[$id] = gf_hvv_log_eintrag($m, $now, is_array($log[$id] ?? null) ? $log[$id] : null);
+    }
+    foreach ($log as $id => $e) {
+        if (!is_array($e) || (int) ($e['last_seen'] ?? 0) < $now - GF_HVV_LOG_TAGE * 86400) {
+            unset($log[$id]);
+        }
+    }
+    nordbahn_write_json(GF_HVV_LOG, $log);
+
+    return count($log);
 }
 
 /* ---------- Aufbau und Cache ---------- */

@@ -27,7 +27,7 @@ if (!$gefunden) {
     $title = 'Eilmeldung nicht gefunden – Bahn-Pinneberg.de';
     $ogTitle = 'Eilmeldung nicht gefunden';
     $description = 'Diese Eilmeldung ist nicht im Archiv von Bahn-Pinneberg.de.';
-    $pageUrl = SITE_URL . '/eilmeldungen/';
+    $pageUrl = SITE_URL . '/aktuell/?zeige=nordbahn';
     $ogBild = 'info';
     $jsonLd = null;
 } else {
@@ -102,7 +102,7 @@ if (!$gefunden) {
 		<header class="artikel__kopf">
 			<p class="artikel__dachzeile"><span class="artikel__rubrik artikel__rubrik--eil">Eilmeldung</span></p>
 			<h1 class="artikel__titel">Eilmeldung nicht gefunden</h1>
-			<p class="artikel__vorspann">Diese Eilmeldung ist nicht im Archiv. Alle erfassten Eilmeldungen stehen unter <a href="<?= $root ?>eilmeldungen/">Alle Eilmeldungen</a>.</p>
+			<p class="artikel__vorspann">Diese Eilmeldung ist nicht im Archiv. Alle erfassten Eilmeldungen stehen unter <a href="<?= $root ?>aktuell/?zeige=nordbahn">Meldungen</a>.</p>
 		</header>
 	</article>
 <?php else: ?>

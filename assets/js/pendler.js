@@ -2,7 +2,8 @@
  * Pendlermeldungen (api/pendler.php): kurze Texte von Fahrgaesten zu Thema und Bahnhof,
  * optional an einer Fahrt. Dieses Script holt die laufenden Meldungen, zeichnet sie auf
  * der Startseite (Bereich "Von Pendlern"), in der aufgeklappten Fahrt der
- * Tafel und auf /aktuell/, und bringt den Dialog zum Schreiben mit.
+ * Tafel und die Knoepfe an den Pendlermeldungen der Chronik unter /aktuell/, und bringt
+ * den Dialog zum Schreiben mit.
  *
  * Seiten melden sich mit nbPendler.start(root, { heimat: fn }) an und hoeren mit
  * nbPendler.beiAenderung(fn) auf neue Daten. Bausteine: liste(container, optionen),
@@ -59,7 +60,7 @@
 		fehler: 'Das hat nicht geklappt. Bitte versuch es gleich noch mal.'
 	};
 
-	var state = { url: '', an: false, geladen: false, laeuft: false, zuletzt: 0, meldungen: [], heimat: null, einladen: false, status: {} };
+	var state = { nachEigener: null, url: '', an: false, geladen: false, laeuft: false, zuletzt: 0, meldungen: [], heimat: null, einladen: false, status: {} };
 	var hoerer = [];
 
 	function el(tag, attrs, children) {
@@ -209,6 +210,7 @@
 				: { text: antwort && antwort.status === 'vorbei' ? 'Diese Meldung ist schon abgelaufen.' : antwort && antwort.status === 'limit' ? STATUS.limit : STATUS.fehler, fehler: true };
 			if (antwort && Array.isArray(antwort.meldungen)) uebernehmen(antwort); else melden();
 			statusWeg(id);
+			if (ok && (was === 'loeschen' || antwort.status === 'beendet') && state.nachEigener) setTimeout(state.nachEigener, 1200);
 		}).catch(function () {
 			state.status[id] = { text: STATUS.fehler, fehler: true };
 			melden();
@@ -473,6 +475,7 @@
 					zaehlen();
 					if (Array.isArray(antwort.meldungen)) uebernehmen(antwort);
 					setTimeout(zu, 1600);
+					if (state.nachEigener) setTimeout(state.nachEigener, 1700);
 				} else if (antwort.status === 'abgelehnt') {
 					setStatus(GRUENDE[antwort.grund] || GRUENDE.sonst, false);
 				} else {
@@ -495,6 +498,7 @@
 					setStatus(antwort.status === 'wartet' ? 'Gespeichert. Wird noch geprüft und erscheint dann.' : antwort.status === 'unveraendert' ? 'Nichts geändert.' : 'Gespeichert.', true);
 					if (Array.isArray(antwort.meldungen)) uebernehmen(antwort);
 					setTimeout(zu, 1400);
+					if (state.nachEigener && antwort.status !== 'unveraendert') setTimeout(state.nachEigener, 1500);
 				} else if (antwort.status === 'abgelehnt') {
 					setStatus(GRUENDE[antwort.grund] || GRUENDE.sonst, false);
 				} else {
@@ -640,20 +644,32 @@
 		schreiben({});
 	});
 
-	// Seiten ohne dashboard.js (/aktuell/): Container mit data-pendler-liste selbst fuellen
+	/**
+	 * Chronik unter /aktuell/ (inc/chronik.php): Der Server zeichnet die Meldungen, hier
+	 * kommen nur die Knoepfe an die aktiven Pendlermeldungen ([data-pd-knoepfe]). Ist eine
+	 * Meldung nicht mehr in der Liste (abgelaufen, beendet), bleibt ihr Platz leer. Nach
+	 * einer eigenen neuen, geaenderten oder geloeschten Meldung laedt die Seite neu.
+	 */
+	function chronikKnoepfe() {
+		var plaetze = document.querySelectorAll('[data-pd-knoepfe]');
+		Array.prototype.forEach.call(plaetze, function (platz) {
+			var id = platz.getAttribute('data-pd-knoepfe');
+			var m = null;
+			state.meldungen.forEach(function (x) { if (x.id === id) m = x; });
+			var neu = m ? knoepfe(m) : el('div', { class: 'pd__aktionen' });
+			neu.setAttribute('data-pd-knoepfe', id);
+			platz.parentNode.replaceChild(neu, platz);
+		});
+	}
+
 	document.addEventListener('DOMContentLoaded', function () {
-		var box = document.querySelector('[data-pendler-liste]');
+		var box = document.querySelector('[data-chronik]');
 		if (!box) return;
-		var filter = document.getElementById('pendler-filter');
-		function zeichnen() { liste(box, { immer: true, bhf: filter ? filter.value : '' }); }
-		if (filter) {
-			filter.hidden = false;
-			filter.addEventListener('change', zeichnen);
-		}
 		var heimat = '';
 		try { heimat = localStorage.getItem('nordbahn.heimat') || ''; } catch (e) { /* egal */ }
+		state.nachEigener = function () { location.reload(); };
 		start(box.getAttribute('data-root') || './', { heimat: function () { return { id: heimat }; } });
-		window.nbPendler.beiAenderung(zeichnen);
+		window.nbPendler.beiAenderung(chronikKnoepfe);
 		// Von "Melden" in der Kopfleiste einer anderen Seite: Dialog gleich oeffnen
 		if (/[?&]melden=1/.test(location.search)) {
 			try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* egal */ }
