@@ -452,6 +452,54 @@ function nordbahn_clean_payload($raw)
     ];
 }
 
+/** So lange gilt eine hoehere Revision weiter, wenn der WebSocket eine aeltere meldet. */
+const NORDBAHN_REVISION_HALTEN_S = 1800;
+
+/**
+ * Die Revision geht nie rueckwaerts. Am 08.12.2026 lieferte der WebSocket von 07:41 bis
+ * 07:53 Uhr eine aeltere Nummer (3973444 statt 3975972), die die Stoerungs-API mit
+ * "Ungueltige Revision" ablehnte; die Seite zeigte so lange "unbekannt". Ist die
+ * zuletzt gemerkte Nummer hoeher und hoechstens NORDBAHN_REVISION_HALTEN_S alt, gilt sie weiter. Danach
+ * zaehlt wieder, was der WebSocket sagt (falls strecken-info neu zaehlt).
+ */
+function nordbahn_revision_hoechste($neu, $cached, $now)
+{
+    $alt = is_array($cached) ? (int) ($cached['revision'] ?? 0) : 0;
+    $altTs = is_array($cached) ? strtotime((string) ($cached['fetched_at'] ?? '')) : false;
+    if ($alt > $neu && $altTs !== false && $now - $altTs <= NORDBAHN_REVISION_HALTEN_S) {
+        return $alt;
+    }
+
+    return $neu;
+}
+
+const NORDBAHN_STOERUNGEN_HALTEN_S = 1800;
+
+/**
+ * Konnte n8n strecken-info.de nicht lesen (quellen.strecken_info_ok false), bleiben die
+ * Stoerungen des letzten erfolgreichen Abrufs bis zu 30 Minuten stehen. Sonst zeigt die
+ * Lagekarte "nicht abrufbar" und das Logbuch traegt laufende Stoerungen als aufgehoben
+ * ein. stoerungen_stand ist die Zeit des letzten erfolgreichen Abrufs; strecken_info_ok
+ * bleibt ehrlich false, solange der Stand gehalten wird.
+ */
+function nordbahn_stoerungen_halten(array $payload, $vorher, $now)
+{
+    if (!empty($payload['quellen']['strecken_info_ok'])) {
+        $payload['stoerungen_stand'] = $payload['received_at'];
+
+        return $payload;
+    }
+    $stand = is_array($vorher) ? (string) ($vorher['stoerungen_stand'] ?? (!empty($vorher['quellen']['strecken_info_ok']) ? ($vorher['received_at'] ?? '') : '')) : '';
+    $ts = $stand !== '' ? strtotime($stand) : false;
+    if ($ts === false || $now - $ts > NORDBAHN_STOERUNGEN_HALTEN_S) {
+        return $payload;
+    }
+    $payload['stoerungen'] = is_array($vorher['stoerungen'] ?? null) ? $vorher['stoerungen'] : [];
+    $payload['stoerungen_stand'] = $stand;
+
+    return $payload;
+}
+
 /**
  * Traegt die aktiven Stoerungen ins Logbuch ein: neue bekommen first_seen,
  * bekannte nur ein frisches last_seen und die aktuellen Felder. Eintraege,

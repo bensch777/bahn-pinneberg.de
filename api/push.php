@@ -68,6 +68,8 @@ $payload['received_at'] = $now;
 
 // Das vorige Paket braucht der Push-Versand, um Neues zu erkennen
 $vorher = nordbahn_read_json(NORDBAHN_DATA_FILE);
+// Kurzer Aussetzer von strecken-info.de: letzten Stand halten statt "unbekannt" und falschem "aufgehoben"
+$payload = nordbahn_stoerungen_halten($payload, is_array($vorher) ? $vorher : null, time());
 
 if (!nordbahn_write_json(NORDBAHN_DATA_FILE, $payload)) {
     respond(500, ['ok' => false, 'error' => 'cache/ ist nicht beschreibbar.']);

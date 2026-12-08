@@ -431,7 +431,7 @@
 		var infraLink = list.length === 1 && list[0].key ? ereignisLink('stoerung', list[0].key, stoerungTitel(list[0])) : root() + 'aktuell/';
 		if (!hasData) setStatus('status-infra', 'unknown', 'Noch keine Daten');
 		else if (list.length === 0 && (ok || hinweise)) setStatus('status-infra', 'ok', 'Keine Infrastrukturstörung', hinweise ? plural(hinweise, 'Hinweis ohne Folgen', 'Hinweise ohne Folgen') : '');
-		else if (list.length === 0) setStatus('status-infra', 'unknown', 'Infrastrukturstörungen unbekannt');
+		else if (list.length === 0) setStatus('status-infra', 'unknown', 'Störungsdaten gerade nicht abrufbar', 'strecken-info.de antwortet nicht');
 		else if (schwer === 0) setStatus('status-infra', 'warn', plural(list.length, 'leichte Infrastrukturstörung', 'leichte Infrastrukturstörungen'), wer, infraLink);
 		else setStatus('status-infra', 'alert', plural(list.length, 'Infrastrukturstörung', 'Infrastrukturstörungen'), wer, infraLink);
 
