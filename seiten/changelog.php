@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-12-08', [
+        ['Lagekarten führen zur Meldung', 'Ein Tipp auf die Karte „Eilmeldung“ unter „Aktuelle Lage“ öffnet jetzt direkt die Seite dieser Eilmeldung mit Status und Verlauf. Genauso die Karte zu Infrastrukturstörungen: Bei einer Störung geht es zu ihrer Seite, bei mehreren zur Liste der aktiven Meldungen. Ein kleiner Pfeil rechts zeigt, dass die Karte klickbar ist. Die Karte „Nordbahn“ bleibt reine Anzeige, die betroffenen Züge stehen ja direkt darunter.'],
+    ]],
     ['2026-12-06', [
         ['Einstellungen: Mein Pendeln', 'Die Einstellungen sind aufgeräumt und denken jetzt wie ein Pendler: Oben steht „Mein Pendeln“ mit deinem Bahnhof, deinen Zügen für Hin und Zurück und einem Schalter „Bescheid geben“. Züge wählst du aus einer Liste, Wochentage und Entfernen stecken hinter dem Zug selbst. Wer noch keinen Zug hat, sieht kurz, wie ein Pendeltag mit der Seite aussieht, und wird durch Hin- und Rückfahrt geführt. Störungen und Eilmeldungen, Design und die App-Anleitung stehen klein unter „Weiteres“.'],
         ['Ohne Netz: der letzte Stand statt Fehlerseite', 'Im Funkloch, im Tunnel oder im Flugmodus zeigt die Seite jetzt den zuletzt geladenen Stand, auch wenn sie gerade erst geöffnet wird, etwa vom Home-Bildschirm. Oben und über den Zügen steht dann „Offline · Stand 07:12 Uhr“, schon abgefahrene Züge fallen weg. Sobald das Netz wieder da ist, lädt die Seite von selbst nach. Seiten, die noch nie geöffnet wurden, sagen kurz, dass sie offline nicht da sind. Außerdem lässt sich die Seite jetzt von jeder Unterseite aus als App zum Home-Bildschirm hinzufügen, bisher ging das richtig nur von der Startseite.'],
