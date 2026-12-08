@@ -94,7 +94,7 @@
 	var state = {
 		data: null,
 		items: [],       // aufbereitete Eilmeldungen
-		hvv: null        // HVV-Meldungen aus api/s3, null bis zur ersten Antwort
+		stoerungenAktiv: 0 // laufende Infrastrukturstoerungen (ohne Hinweise), fuer pdEinladen
 	};
 
 	// Was die Tab-Markierung (Favicon-Punkt und Titel) wissen muss
@@ -116,29 +116,8 @@
 		return new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
 	}
 
-	/** "Heute", "Gestern" oder "13.10." (wie nb_fmt_tag) */
-	function fmtTag(ms, klein) {
-		var now = Date.now();
-		var heute = tagKey(now);
-		var t = tagKey(ms);
-		if (t === heute) return klein ? 'heute' : 'Heute';
-		var p = heute.split('-');
-		var gestern = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - 1)).toISOString().slice(0, 10);
-		if (t === gestern) return klein ? 'gestern' : 'Gestern';
-		return new Date(ms).toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit' });
-	}
-
-	function istHeute(ms) {
-		return tagKey(ms) === tagKey(Date.now());
-	}
-
 	function fmtUhr(ms) {
 		return new Date(ms).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) + ' Uhr';
-	}
-
-	/** "Heute, 08:50 Uhr" bzw. "13.10., 18:14 Uhr" (wie nb_fmt_wann) */
-	function fmtWann(ms, klein) {
-		return fmtTag(ms, klein) + ', ' + fmtUhr(ms);
 	}
 
 	/** "heute", "gestern", "morgen", sonst "29.10." (wie nb_fmt_tag_rel) */
@@ -159,28 +138,6 @@
 		var tag = fmtTagRel(ms, klein);
 		if (tag.toLowerCase() === 'heute') return fmtUhr(ms);
 		return tag + (/^\d/.test(tag) ? ', ' : ' ') + fmtUhr(ms);
-	}
-
-	/** Zeitraum einer laufenden Stoerung in einem Satz (wie nb_zeitraum_satz); ende in ms oder null */
-	function fmtZeitraum(start, ende, now, abgelaufen) {
-		var satz = 'Seit ' + fmtZeitRel(start) + ' (' + fmtDauer(Math.max(60000, now - start)) + ')';
-		if (ende !== null && ende > start && now > ende) satz += ' · länger als gemeldet, Ende war ' + fmtZeitRel(ende);
-		else if (abgelaufen) satz += ' · länger als gemeldet';
-		else if (ende !== null && ende > start) satz += ' · voraussichtlich bis ' + fmtZeitRel(ende);
-		return satz;
-	}
-
-	/** Zeitbalken von Beginn bis gemeldetem Ende (wie nb_render_zeitbalken), null ohne Ende */
-	function zeitbalken(start, ende, now, abgelaufen) {
-		if (ende === null || ende <= start) return null;
-		var ueber = abgelaufen || now > ende;
-		var w = ueber ? 100 : Math.max(5, Math.min(100, 5 * Math.round(20 * (now - start) / (ende - start))));
-		return el('div', { class: 'zeitbalken' + (ueber ? ' zeitbalken--ueber' : ''), 'aria-hidden': 'true' }, [el('div', { class: 'bar__fill', 'data-w': String(w) })]);
-	}
-
-	/** Ende einer Stoerung: am selben Tag nur die Uhrzeit (wie nb_fmt_bis) */
-	function fmtBis(start, ende) {
-		return 'bis ' + (tagKey(start) === tagKey(ende) ? fmtUhr(ende) : fmtWann(ende, true));
 	}
 
 	function relTime(ms) {
@@ -437,7 +394,8 @@
 
 		// Karte 2: Eilmeldungen der Nordbahn, akut siehe eilAkut
 		var last = state.items.length ? state.items[state.items.length - 1] : null;
-		var akut = state.items.filter(function (it) { return eilAkut(it, now); }).pop();
+		var akutListe = state.items.filter(function (it) { return eilAkut(it, now); });
+		var akut = akutListe[akutListe.length - 1];
 		if (!hasData) {
 			setStatus('status-eil', 'unknown', 'Noch keine Daten');
 		} else if (!last) {
@@ -448,7 +406,8 @@
 		} else {
 			var akutMs = isNaN(akut.stand) ? akut.ms : akut.stand;
 			setStatus('status-eil', now - akutMs < 3600 * 1000 ? 'alert' : 'warn', 'Eilmeldung ' + relTime(akutMs), akut.title,
-				akut.id ? ereignisLink('eilmeldung', akut.id, akut.title || akut.id) : '');
+				// wie nb_status_eil_link: eine akute ihre Seite, mehrere die Liste unter /aktuell/
+				akutListe.length > 1 ? root() + 'aktuell/' : (akut.id ? ereignisLink('eilmeldung', akut.id, akut.title || akut.id) : ''));
 		}
 
 		alertState.stoerungen = list.length;
@@ -460,14 +419,10 @@
 			return { id: 'st:' + st.key, title: 'Infrastrukturstörung', body: t + (b ? ': ' + b : ''), ansage: 'Neue Infrastrukturstörung: ' + t };
 		}), 'st');
 
-		// Die Karten stehen im Bereich "Aktuelle Meldungen" unter den Abfahrten; ob Liste und
-		// Bereich sichtbar sind, entscheidet wegAnwenden fuer Karten und Meldungen zusammen
-		var ul = document.getElementById('incidents');
-		if (ul) {
-			clear(ul);
-			list.forEach(function (s) { ul.appendChild(renderIncident(s)); });
-			wegAnwenden();
-		}
+		// Die Einzelheiten stehen auf der Stoerungsseite bzw. unter /aktuell/ (Link der Lagekarte);
+		// die Zahl laufender Stoerungen laedt nur noch zur Pendlermeldung ein (pdEinladen)
+		state.stoerungenAktiv = list.length;
+		pdEinladen();
 	}
 
 	/** Titel einer Stoerung fuer die Anzeige (wie nb_stoerung_titel): Pendler-Titel der KI, sonst der Originaltitel. */
@@ -601,148 +556,17 @@
 			(bau ? bauText + ' · ' : '') + betroffen + ' von ' + total + ' Zügen (' + prozent + ' %): ' + parts.join(', '));
 	}
 
-	// Wie nb_wirkung_lesbar: Betriebskuerzel aus strecken-info in Klartext
-	function wirkungLesbar(w) {
-		w = String(w || '').trim();
-		var k = w.toLowerCase();
-		if (/\bggl\b|gegengleis|\bzs ?[68]\b/.test(k)) return 'Fahrt auf dem Gegengleis';
-		if (/\beingl(\.|eisig)?\b/.test(k)) return 'Nur ein Gleis befahrbar';
-		if (/\blangsamfahr|\blfst?\b/.test(k)) return 'Langsamfahrstelle';
-		if (/\bsev\b/.test(k)) return 'Ersatzverkehr mit Bussen';
-		return w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
-	}
-
-	function renderIncident(s) {
-		var meta = el('dl', { class: 'incident__meta' });
-		function row(label, value) {
-			if (!value) return;
-			meta.appendChild(el('div', {}, [el('dt', { text: label }), el('dd', { text: value })]));
-		}
-		// Liegt der Pendler-Text der KI vor, reichen Titel, Text und Zeitraum; die technischen
-		// Details zeigt die Karte nur, solange der Text noch fehlt.
-		var ki = !!(s.ki_titel || s.ki_text);
-		var titel = ki && s.ki_titel ? s.ki_titel : (s.titel || 'Störung');
-		var text = ki && s.ki_text ? s.ki_text : (s.text || '');
-		if (!ki) {
-			var abschnitte = (s.abschnitte || []).map(function (a) {
-				return [a.von, a.bis].filter(Boolean).join(' – ') + (a.strecke ? ' (Strecke ' + a.strecke + ')' : '');
-			}).filter(Boolean).join(', ');
-			row('Abschnitt', abschnitte || (s.betriebsstellen || []).join(', '));
-			row('Auswirkung', (s.wirkungen || []).map(wirkungLesbar).filter(function (w, i, a) { return w && a.indexOf(w) === i; }).join(', '));
-			row('Einschränkung', s.einschraenkung ? s.einschraenkung.charAt(0).toUpperCase() + s.einschraenkung.slice(1) : '');
-		}
-		// Zeitraum als Satz plus Zeitbalken (wie nb_render_incident). "abgelaufen": das gemeldete
-		// Ende ist vorbei, die Stoerung dauert aber an.
-		var now = Date.now();
-		var start = Date.parse(s.beginn || '');
-		if (isNaN(start)) start = now;
-		var ende = Date.parse(s.ende || '');
-		ende = isNaN(ende) ? null : ende;
-
-		return el('li', s.key ? { class: 'card incident', 'data-weg-id': 'st:' + s.key } : { class: 'card incident' }, [
-			el('h3', { class: 'incident__title', text: titel }),
-			text ? el('p', { class: 'incident__text' }, [text, ki && s.ki_text ? ' ' : null, ki && s.ki_text ? kiMarke() : null]) : null,
-			el('p', { class: 'zeitraum', text: fmtZeitraum(start, ende, now, !!s.abgelaufen) }),
-			zeitbalken(start, ende, now, !!s.abgelaufen),
-			meta.childNodes.length ? meta : null,
-			s.key ? el('p', { class: 'incident__link' }, [el('a', { href: ereignisLink('stoerung', s.key, s.ki_titel || s.titel), text: 'Details und Verlauf' })]) : null,
-			s.key ? wegKnopf('incident__weg', 'Störung') : null
-		]);
-	}
-
-	/* ---------- Aktuelle Meldungen ---------- */
-
-	var STOERUNG_NACHLAUF_MS = 3600 * 1000; // aufgehobene Stoerung bleibt so lange stehen (wie NB_STOERUNG_NACHLAUF_S)
-
-	/** Aufgehobene Stoerungen aus dem Logbuch, juengste zuerst (wie nb_verlauf_items). */
-	function verlaufItems(data) {
-		var aktiv = {};
-		(data.stoerungen || []).forEach(function (s) { if (s.key) aktiv[s.key] = true; });
-		var out = [];
-		(data.stoerungen_verlauf || []).forEach(function (e) {
-			if (!e || !e.key || aktiv[e.key] || istHinweis(e)) return;
-			var start = Date.parse(e.first_seen), ende = Date.parse(e.last_seen);
-			if (isNaN(start) || isNaN(ende)) return;
-			out.push({ key: e.key, titel: (e.ki_titel || e.titel || 'Störung').trim(), text: (e.ki_text || '').trim(), start: start, ende: Math.max(start, ende) });
-		});
-		return out.sort(function (a, b) { return b.start - a.start; }); // juengster Beginn zuerst
-	}
-
-	function fmtDauer(ms) {
-		var min = Math.round(ms / 60000);
-		if (min < 60) return Math.max(1, min) + ' Min.';
-		var h = Math.floor(min / 60), rest = min % 60;
-		if (h >= 24) { var d = Math.floor(h / 24); h %= 24; return d + (d === 1 ? ' Tag' : ' Tage') + (h ? ' ' + h + ' Std.' : ''); }
-		return h + ' Std.' + (rest ? ' ' + rest + ' Min.' : '');
-	}
-
-	/**
-	 * Was gerade gilt, aus allen Quellen (wie nb_aktuelle_meldungen): akute Eilmeldungen (eilAkut),
-	 * Stoerungen bis eine Stunde nach der Aufhebung, ungeplante HVV-Meldungen, die
-	 * jetzt gelten. Geplante HVV-Meldungen bleiben draussen, inhaltsgleiche zaehlen einmal.
-	 */
-	function aktuelleMeldungen(now) {
-		var liste = [];
-		verlaufItems(state.data).forEach(function (it) {
-			if (it.ende >= now - STOERUNG_NACHLAUF_MS) liste.push({ art: 'stoerung', ts: it.start, titel: it.titel, text: it.text, link: ereignisLink('stoerung', it.key, it.titel), meta: fmtBis(it.start, it.ende) + ' · ' + fmtDauer(it.ende - it.start), wegId: 'st:' + it.key });
-		});
-		state.items.forEach(function (it) {
-			var ms = isNaN(it.stand) ? it.ms : it.stand;
-			if (eilAkut(it, now)) liste.push({ art: 'eilmeldung', ts: ms, titel: it.title || it.id, text: it.text, link: ereignisLink('eilmeldung', it.id, it.title || it.id), meta: '', wegId: it.id ? 'eil:' + it.id : '' });
-		});
-		var gesehen = {};
-		(state.hvv || []).forEach(function (m) {
-			if (!m || !m.aktiv || m.geplant) return;
-			var schluessel = (m.linien || []).join(',') + '|' + (m.von || '') + '|' + (m.bis || '');
-			if (gesehen[schluessel]) return;
-			gesehen[schluessel] = true;
-			var von = Date.parse(m.von || '');
-			liste.push({ art: 'hvv', ts: !isNaN(von) ? von : (Date.parse(m.stand || '') || now), meldung: m });
-		});
-		liste.sort(function (a, b) { return b.ts - a.ts; });
-		return liste;
-	}
-
-	/** Dezente Kennzeichnung KI-formulierter Texte (Art. 50 Abs. 4 KI-VO), wie nb_ki_marke(). */
-	function kiMarke() {
-		return el('span', { class: 'ki-marke', title: 'Text von einer KI formuliert', text: 'KI-formuliert' });
-	}
-
-	/** Stoerung oder Eilmeldung als Listeneintrag (wie nb_render_wichtig_eintrag), mit Knopf zum Wegklicken. */
-	function meldungEintrag(it) {
-		var meta = el('p', { class: 'feed__meta' }, [it.meta]);
-		if (it.text) { if (it.meta) meta.appendChild(el('br')); meta.appendChild(document.createTextNode(it.text)); meta.appendChild(document.createTextNode(' ')); meta.appendChild(kiMarke()); }
-		var attrs = istHeute(it.ts) ? { class: 'is-heute' } : {};
-		if (it.wegId) attrs['data-weg-id'] = it.wegId;
-		var rubrik = it.art === 'stoerung' ? 'Störung' : 'Eilmeldung';
-		return el('li', attrs, [
-			el('div', { class: 'feed__time' }, [fmtWann(it.ts)]),
-			el('div', {}, [
-				el('p', { class: 'feed__kicker feed__kicker--' + it.art, text: rubrik }),
-				el('p', { class: 'feed__title' }, [el('a', { href: it.link, text: it.titel })]),
-				it.meta || it.text ? meta : null
-			]),
-			it.wegId ? wegKnopf('feed__weg', rubrik) : null
-		]);
-	}
-
 	/* ---------- Meldungen wegklicken ---------- */
 
 	/*
-	 * Jede Meldung auf der Startseite (Stoerungskarten, "Aktuelle Meldungen", geplante
-	 * Fahrplanaenderungen) traegt eine Kennung in data-weg-id: eil:<id>, st:<key>, hvv:<id>
-	 * oder sf:<id>. Wer sie wegklickt, sieht sie
+	 * Die geplanten Fahrplanaenderungen auf der Startseite tragen eine Kennung in
+	 * data-weg-id (sf:<id>). Wer eine wegklickt, sieht sie
 	 * in diesem Browser sieben Tage lang nicht mehr; die Kennungen liegen in localStorage.
 	 * Die Lagekarten oben zeigen weiter die ganze Lage; unter /aktuell/ (Meldungen,
 	 * Reiter "Aktiv") steht immer alles, auch das Weggeklickte.
 	 */
 	var WEG_KEY = 'nordbahn.meldungen.weg';   // { "<kennung>": <Zeitpunkt des Wegklickens in ms> }
 	var WEG_MAX_MS = 7 * 24 * 3600 * 1000;     // so lange bleibt ein Eintrag gemerkt
-
-	/** Knopf zum Wegklicken (wie nb_weg_knopf), hier gleich sichtbar. */
-	function wegKnopf(klasse, art) {
-		return el('button', { type: 'button', class: klasse, 'aria-label': art + ' ausblenden', title: 'Diese Meldung für mich ausblenden', text: '\u00d7' });
-	}
 
 	/** Weggeklickte Meldungen aus dem Browser; alte Eintraege fallen beim Lesen weg. */
 	function wegLesen() {
@@ -769,27 +593,17 @@
 	}
 
 	/**
-	 * Wendet die Auswahl auf Stoerungskarten und "Aktuelle Meldungen" an, egal ob sie vom
-	 * Server oder vom Script kommen: weggeklickte Eintraege werden versteckt, die Knoepfe
-	 * sichtbar. Beide stehen im selben Bereich unter den Abfahrten; bleibt in einer Liste
-	 * nichts uebrig, verschwindet sie, ohne Karte und ohne Meldung der ganze Bereich wie
-	 * bei ruhiger Lage.
+	 * Wendet die Auswahl an: weggeklickte Eintraege werden versteckt, die Knoepfe sichtbar.
+	 * Nebenbei richtet es den Bereich "Von Pendlern" aus: er steht nur da, wenn pendler.js
+	 * etwas zeigt (Meldungen oder die Einladung zum Melden).
 	 */
 	function wegAnwenden() {
 		var weg = wegLesen();
-		Array.prototype.forEach.call(document.querySelectorAll('.feed__weg, .incident__weg'), function (b) { b.hidden = false; });
-		var ul = document.getElementById('incidents');
-		var karten = ul ? wegZaehlen(ul.querySelectorAll(':scope > li'), weg) : 0;
-		if (ul) ul.hidden = !karten;
+		Array.prototype.forEach.call(document.querySelectorAll('.feed__weg'), function (b) { b.hidden = false; });
+		pdEinladen();
 		var section = document.getElementById('meldungen');
-		var box = document.getElementById('meldungen-inhalt');
-		var meldungen = box ? wegZaehlen(box.querySelectorAll('#meldungen-feed > li'), weg) : 0;
-		if (box) box.hidden = !meldungen;
-		// Pendlermeldungen (pendler.js) halten den Bereich ebenso offen
 		var pd = document.getElementById('pendler-start');
-		var pendler = pd && !pd.hidden ? 1 : 0;
-		if (section) section.hidden = !(karten + meldungen + pendler);
-		pdEinladen(karten);
+		if (section) section.hidden = !(pd && !pd.hidden);
 		// Ausblick auf geplante Fahrplanaenderungen (nur vom Server gerendert, Kennung sf:<id>)
 		var ausblick = document.getElementById('ausblick');
 		if (ausblick) ausblick.hidden = !wegZaehlen(ausblick.querySelectorAll('#ausblick-feed > li'), weg);
@@ -798,7 +612,7 @@
 	/** Klick auf ×: blendet die Meldung des Eintrags aus. */
 	function bindWeg() {
 		document.addEventListener('click', function (ev) {
-			var btn = ev.target && ev.target.closest ? ev.target.closest('.feed__weg, .incident__weg') : null;
+			var btn = ev.target && ev.target.closest ? ev.target.closest('.feed__weg') : null;
 			var li = btn ? btn.closest('[data-weg-id]') : null;
 			if (!li) return;
 			var weg = wegLesen();
@@ -806,25 +620,6 @@
 			wegSchreiben(weg);
 			wegAnwenden();
 		});
-	}
-
-	/** Liste im Bereich "Aktuelle Meldungen" (wie nb_render_aktuelle_meldungen), unter den Stoerungskarten. */
-	function renderMeldungen() {
-		var section = document.getElementById('meldungen');
-		var box = document.getElementById('meldungen-inhalt');
-		if (!section || !box || !state.data) return;
-		// Mit HVV-Zugang den Stand vom Server stehen lassen, bis api/s3 geantwortet hat
-		if (section.hasAttribute('data-hvv') && state.hvv === null) return;
-		var now = Date.now();
-		var liste = aktuelleMeldungen(now);
-		clear(box);
-		if (liste.length) {
-			var ol = el('ol', { class: 'feed', id: 'meldungen-feed' });
-			liste.forEach(function (it) { ol.appendChild(it.art === 'hvv' ? hvvEintrag(it.meldung, now) : meldungEintrag(it)); });
-			box.appendChild(ol);
-		}
-		// Ohne Meldung und ohne Stoerungskarte bleibt der Bereich ganz weg
-		wegAnwenden();
 	}
 
 	/* ---------- Abfahrten ---------- */
@@ -1600,7 +1395,7 @@
 		return box;
 	}
 
-	/** Kasten "Von Pendlern" unter den aktuellen Meldungen der Startseite, hoechstens drei. */
+	/** Kasten "Von Pendlern" auf der Startseite, hoechstens drei. */
 	function renderPendlerStart() {
 		var box = document.getElementById('pendler-start');
 		if (!box || !window.nbPendler) return;
@@ -1609,13 +1404,13 @@
 	}
 
 	/**
-	 * Zum Schreiben einladen, wenn gerade etwas los ist: eine Stoerungskarte steht da oder
+	 * Zum Schreiben einladen, wenn gerade etwas los ist: eine Infrastrukturstoerung laeuft oder
 	 * unter den naechsten Zuegen ist ein Ausfall oder eine grosse Verspaetung (wie bei der S3).
 	 */
-	function pdEinladen(karten) {
+	function pdEinladen() {
 		if (!window.nbPendler) return;
 		var last = departuresState.last;
-		window.nbPendler.einladen(karten > 0 || !!(last && last.ok && last.richtungen && s3Noetig(last)));
+		window.nbPendler.einladen(state.stoerungenAktiv > 0 || !!(last && last.ok && last.richtungen && s3Noetig(last)));
 	}
 
 	function laufAnhaengen(list, row, d, key) {
@@ -2196,30 +1991,7 @@
 		});
 	}
 
-	/** Eine aktuelle HVV-Meldung als Listeneintrag (wie nb_render_hvv_eintrag). */
-	function hvvEintrag(m, now) {
-		var von = Date.parse(m.von || ''), bis = Date.parse(m.bis || '');
-		var meta = [];
-		if (m.linien && m.linien.length) meta.push(m.linien.join(', '));
-		meta.push(isNaN(bis) ? 'bis auf Weiteres' : fmtBis(now, bis));
-		var text = m.text || '';
-		if (text.length > 300) text = text.slice(0, 300).replace(/\s+$/, '') + ' …';
-		var kicker = el('p', { class: 'feed__kicker feed__kicker--hvv', text: 'HVV-Meldung' });
-		kicker.appendChild(document.createTextNode(' '));
-		kicker.appendChild(el('span', { class: 'dep__ab dep__ab--aktiv', text: 'aktuell' }));
-		var titel = /^https?:\/\//i.test(m.link || '') ? el('a', { href: m.link, rel: 'noopener nofollow', text: m.titel || '' }) : (m.titel || '');
-		var body = [kicker, el('p', { class: 'feed__title' }, [titel])];
-		if (meta.length || text) {
-			var p = el('p', { class: 'feed__meta', text: meta.join(' · ') });
-			if (meta.length && text) p.appendChild(el('br'));
-			if (text) p.appendChild(document.createTextNode(text));
-			body.push(p);
-		}
-		var zeit = !isNaN(von) ? von : (Date.parse(m.stand || '') || now);
-		return el('li', m.id ? { class: 'is-heute', 'data-weg-id': 'hvv:' + m.id } : { class: 'is-heute' }, [el('div', { class: 'feed__time' }, [fmtWann(zeit)]), el('div', {}, body), m.id ? wegKnopf('feed__weg', 'HVV-Meldung') : null]);
-	}
-
-	/** Lagekarte und HVV-Meldungen aus der Antwort von api/s3; die Statusregel rechnet der Server (gf_status). */
+	/** Lagekarte aus der Antwort von api/s3; die Statusregel rechnet der Server (gf_status). HVV-Meldungen stehen unter /aktuell/. */
 	function renderS3(result) {
 		var section = document.getElementById('s3');
 		var card = document.getElementById('status-s3');
@@ -2232,14 +2004,10 @@
 		if (card) card.removeAttribute('data-ssr');
 		if (!(result.ok && result.s3)) {
 			setStatus('status-s3', 'unknown', 'S3-Lage unbekannt');
-			// Meldungen bleiben auf dem letzten Stand; ohne jeden Stand eben ohne HVV
-			if (state.hvv === null) { state.hvv = []; renderMeldungen(); }
 			return;
 		}
 		var s3 = result.s3;
 		setStatus('status-s3', s3.level || 'unknown', s3.title || 'S3', s3.detail || '');
-		state.hvv = s3.meldungen || [];
-		renderMeldungen();
 	}
 
 	function refreshS3() {
@@ -3146,7 +2914,6 @@
 	function renderAll() {
 		renderFreshness();
 		renderStatus();
-		renderMeldungen();
 	}
 
 	function setData(data) {
@@ -3197,7 +2964,6 @@
 		try { data = JSON.parse(raw.textContent); } catch (e) { data = {}; }
 		bindWeg();
 		setData(data);
-		// Mit HVV-Zugang steht bis zur Antwort von api/s3 noch die Liste vom Server
 		wegAnwenden();
 		setInterval(refresh, REFRESH_MS);
 		setInterval(renderFreshness, 60000);
