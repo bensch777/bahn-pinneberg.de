@@ -375,7 +375,7 @@ function nb_status_infra(array $data, $now = null)
 
         return $ok || $hinweise
             ? ['level' => 'ok', 'title' => 'Keine Infrastrukturstörung', 'detail' => $hinweise ? nb_plural($hinweise, 'Hinweis ohne Folgen', 'Hinweise ohne Folgen') : '']
-            : ['level' => 'unknown', 'title' => 'Infrastrukturstörungen unbekannt', 'detail' => ''];
+            : ['level' => 'unknown', 'title' => 'Störungsdaten gerade nicht abrufbar', 'detail' => 'strecken-info.de antwortet nicht'];
     }
     if (count($list) === 1) {
         $zeit = nb_stoerung_kurzzeit($list[0], $now);
@@ -2129,7 +2129,9 @@ function nb_lage_md(array $data, $abf, $heimat, $now = null, $gf = null)
     $teile = nb_stoerungen_teilen($data['stoerungen'] ?? []);
     $aktive = $teile['stoerungen'];
     if (!$aktive) {
-        $md .= "Keine aktive Störung laut strecken-info.de.\n\n";
+        $md .= !empty($data['quellen']['strecken_info_ok']) || $teile['hinweise']
+            ? "Keine aktive Störung laut strecken-info.de.\n\n"
+            : "strecken-info.de war beim letzten Abruf nicht lesbar, aktive Störungen sind unbekannt.\n\n";
     }
     foreach ($aktive as $s) {
         $titel = $s['ki_titel'] !== '' ? $s['ki_titel'] : $s['titel'];

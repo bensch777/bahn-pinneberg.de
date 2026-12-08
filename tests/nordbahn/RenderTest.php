@@ -619,7 +619,9 @@ function test_lage_markdown()
     $leer = nb_lage_md(['received_at' => null, 'stoerungen' => [], 'eilmeldungen' => [], 'eilmeldungen_live' => [], 'stoerungen_verlauf' => []], null, 'AEL', $now);
     t_contains('## Nächste Züge ab Elmshorn', $leer, 'Bahnhofsname');
     t_contains('Keine aktuellen Abfahrtsdaten.', $leer, 'ohne Abfahrten');
-    t_contains('Keine aktive Störung laut strecken-info.de.', $leer, 'ohne Stoerung');
+    t_contains('strecken-info.de war beim letzten Abruf nicht lesbar', $leer, 'ohne Daten: unbekannt statt keine Stoerung');
+    $ruhig = nb_lage_md(['received_at' => T_NOW, 'quellen' => ['strecken_info_ok' => true], 'stoerungen' => [], 'eilmeldungen' => [], 'eilmeldungen_live' => [], 'stoerungen_verlauf' => []], null, 'AEL', $now);
+    t_contains('Keine aktive Störung laut strecken-info.de.', $ruhig, 'ohne Stoerung');
     t_contains('Keine Eilmeldung in den letzten 24 Stunden.', $leer, 'ohne Eilmeldung');
 }
 

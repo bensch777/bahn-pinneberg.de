@@ -183,3 +183,41 @@ function test_gleichzeitig_eine_liste()
     t_contains('feed__kicker--eilmeldung', $html, 'Rubrik Eilmeldung');
     t_eq([], nb_gleichzeitig([], []), 'leer');
 }
+
+/* ---------- Aussetzer von strecken-info.de ---------- */
+
+function test_revision_geht_nicht_rueckwaerts()
+{
+    $jetzt = strtotime('2026-12-08T06:43:00Z');
+    $cached = ['revision' => 3975972, 'fetched_at' => '2026-12-08T06:39:00+00:00'];
+    t_eq(3975972, nordbahn_revision_hoechste(3973444, $cached, $jetzt), 'aeltere Nummer vom WebSocket: die hoehere gilt weiter');
+    t_eq(3976021, nordbahn_revision_hoechste(3976021, $cached, $jetzt), 'neuere Nummer gilt');
+    t_eq(3973444, nordbahn_revision_hoechste(3973444, $cached, $jetzt + 3600), 'nach einer halben Stunde zaehlt wieder der WebSocket');
+    t_eq(3973444, nordbahn_revision_hoechste(3973444, null, $jetzt), 'ohne Cache die neue Nummer');
+}
+
+function test_stoerungen_bei_aussetzer_halten()
+{
+    $st = ['key' => 'BZI_35662', 'titel' => 'Störung an Oberleitungsanlagen'];
+    $vorher = ['received_at' => '2026-12-08T06:39:00Z', 'quellen' => ['strecken_info_ok' => true, 'nordbahn_ok' => true], 'stoerungen' => [$st]];
+    $neu = ['received_at' => '2026-12-08T06:41:00Z', 'quellen' => ['strecken_info_ok' => false, 'nordbahn_ok' => true], 'stoerungen' => []];
+    $jetzt = strtotime('2026-12-08T06:41:00Z');
+
+    $p = nordbahn_stoerungen_halten($neu, $vorher, $jetzt);
+    t_eq([$st], $p['stoerungen'], 'Aussetzer: letzter Stand bleibt');
+    t_eq('2026-12-08T06:39:00Z', $p['stoerungen_stand'], 'Zeit des letzten erfolgreichen Abrufs');
+    t_eq(false, $p['quellen']['strecken_info_ok'], 'Quelle bleibt als nicht lesbar markiert');
+
+    // Naechster Aussetzer zwei Minuten spaeter: haelt weiter am alten Stand fest
+    $p2 = nordbahn_stoerungen_halten(['received_at' => '2026-12-08T06:43:00Z'] + $neu, $p, $jetzt + 120);
+    t_eq([$st], $p2['stoerungen'], 'zweiter Aussetzer: Stand bleibt');
+    t_eq('2026-12-08T06:39:00Z', $p2['stoerungen_stand'], 'Stand wandert nicht mit');
+
+    t_eq([], nordbahn_stoerungen_halten($neu, $p, $jetzt + 1900)['stoerungen'], 'nach 30 Minuten nicht mehr halten');
+    t_eq([], nordbahn_stoerungen_halten($neu, null, $jetzt)['stoerungen'], 'ohne vorigen Stand nichts');
+
+    $ok = ['quellen' => ['strecken_info_ok' => true, 'nordbahn_ok' => true]] + $neu;
+    $p3 = nordbahn_stoerungen_halten($ok, $vorher, $jetzt);
+    t_eq([], $p3['stoerungen'], 'erfolgreicher Abruf ohne Stoerung gilt');
+    t_eq('2026-12-08T06:41:00Z', $p3['stoerungen_stand'], 'Stand ist der neue Abruf');
+}

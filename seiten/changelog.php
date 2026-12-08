@@ -15,6 +15,7 @@ $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
     ['2026-12-08', [
+        ['Kurze Aussetzer von strecken-info.de fallen nicht mehr auf', 'Heute früh lieferte strecken-info.de zwölf Minuten lang keine Störungen, die Karte zeigte so lange „Infrastrukturstörungen unbekannt“, und die laufende Oberleitungsstörung am Hbf stand im Verlauf als aufgehoben. Jetzt bleibt bei einem Aussetzer bis zu 30 Minuten der letzte Stand stehen, und eine laufende Störung gilt nicht mehr als beendet. Dauert es länger, sagt die Karte klar „Störungsdaten gerade nicht abrufbar“.'],
         ['Lagekarten führen zur Meldung', 'Ein Tipp auf die Karte „Eilmeldung“ unter „Aktuelle Lage“ öffnet jetzt direkt die Seite dieser Eilmeldung mit Status und Verlauf. Genauso die Karte zu Infrastrukturstörungen: Bei einer Störung geht es zu ihrer Seite, bei mehreren zur Liste der aktiven Meldungen. Ein kleiner Pfeil rechts zeigt, dass die Karte klickbar ist. Die Karte „Nordbahn“ bleibt reine Anzeige, die betroffenen Züge stehen ja direkt darunter.'],
     ]],
     ['2026-12-06', [

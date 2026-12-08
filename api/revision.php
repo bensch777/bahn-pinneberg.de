@@ -59,7 +59,7 @@ if ($cached !== null && isset($cached['revision'], $cached['fetched_at'])
 }
 
 try {
-    $revision = rev_fetch();
+    $revision = nordbahn_revision_hoechste(rev_fetch(), $cached, time());
     $fetchedAt = gmdate('c');
     nordbahn_write_json(REV_CACHE_FILE, ['revision' => $revision, 'fetched_at' => $fetchedAt]);
     rev_respond(200, ['ok' => true, 'revision' => $revision, 'fetched_at' => $fetchedAt, 'cached' => false]);
