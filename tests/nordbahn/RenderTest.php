@@ -843,6 +843,9 @@ function test_eilmeldung_nicht_mehr_auf_nordbahn_de_ist_erledigt()
     t_eq('Eilmeldung vor 3 Std.', $k['title'], 'Lagekarte nennt die noch gelistete Meldung');
     nb_root('./');
     t_eq('./eilmeldung/em-da/rb61-zugausfall/', nb_status_eil_link($data, nb_items($data), $jetzt), 'Lagekarte fuehrt zur akuten Meldung');
+    $zwei = $data;
+    $zwei['eilmeldungen_live'][] = ['id' => 'em-weg', 'title' => 'RB 71: Streckensperrung Dauenhof - Wrist', 'stand' => $iso($jetzt - 2 * 3600), 'link' => 'https://www.nordbahn.de/y/'];
+    t_eq('./aktuell/', nb_status_eil_link($zwei, nb_items($zwei), $jetzt), 'mehrere akute Eilmeldungen: Lagekarte fuehrt zu /aktuell/');
 
     $data['eilmeldungen_live'] = [];
     t_eq([], $ids($data), 'nichts mehr gelistet: keine aktuelle Eilmeldung');

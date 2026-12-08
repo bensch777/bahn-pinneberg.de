@@ -7,11 +7,10 @@
  * Auf einen Blick, in dieser Reihenfolge: die Lagekarten (was ist los, in je
  * zwei Zeilen), direkt darunter die naechsten Abfahrten vom eigenen Bahnhof in
  * die Stadt und ab Hamburg zurueck (der Bahnhof ist waehlbar und bleibt im
- * Browser gespeichert), dann in einem Bereich die Einzelheiten: laufende
- * Stoerungen laut strecken-info.de als Karten und die aktuellen Meldungen
- * (Eilmeldungen, gerade aufgehobene Stoerungen, HVV). Die Zuege stehen bewusst
- * vor den Einzelheiten, damit sie auch an einem Stoerungstag ohne Scrollen
- * sichtbar sind. Darunter der Ausblick auf geplante Fahrplanaenderungen
+ * Browser gespeichert), dann die Meldungen von Pendlern. Die Einzelheiten zu
+ * Stoerungen und Eilmeldungen stehen nicht noch einmal hier: die Lagekarten
+ * fuehren zur Meldung bzw. zu /aktuell/, dort stehen auch HVV-Meldungen und
+ * gerade aufgehobene Stoerungen. Darunter der Ausblick auf geplante Fahrplanaenderungen
  * (Sonderfahrplaene der Nordbahn zu den eigenen Linien, im Wortlaut der Nordbahn)
  * und die S3.
  * Der Rueckblick steht auf news/, eilmeldungen/ und stoerungen/.
@@ -78,7 +77,6 @@ if ($s3Noetig) {
     $cards['s3'] = $s3Karte;
 }
 $kompakt = nb_status_kompakt($cards);
-$meldungen = nb_aktuelle_meldungen($data, $gfAktiv ? ($gf['s3']['meldungen'] ?? []) : null);
 // Sonderfahrplaene, die die Nordbahn gerade oder bald fuehrt (ohne den Baufahrplan, den die Lagekarte nennt)
 $ausblick = nb_ausblick($data);
 // Richtung, die vorn steht, schon hier: so sortiert das Script beim Start nichts um
@@ -252,25 +250,16 @@ $jsonLd = [
 
 <?php endif; ?>
 
-	<section id="meldungen" class="section" aria-labelledby="meldungen-h"<?= $gfAktiv ? ' data-hvv' : '' ?><?= $aktiv || $meldungen ? '' : ' hidden' ?>>
-		<div class="section__head">
-			<h2 id="meldungen-h" class="section__title">Aktuelle Meldungen</h2>
-			<a class="section__more" href="<?= $root ?>news/">Verlauf</a>
-		</div>
-		<ul class="incidents" id="incidents"<?= $aktiv ? '' : ' hidden' ?>>
-<?php foreach ($stoerungenTeile['stoerungen'] as $st): ?>
-			<?= nb_render_incident($st, true) ?>
-
-<?php endforeach; ?>
-		</ul>
-		<div class="card meldungen" id="meldungen-inhalt"<?= $meldungen ? '' : ' hidden' ?>>
-			<?= nb_render_aktuelle_meldungen($meldungen) ?>
-
-		</div>
 <?php if (nordbahn_pendler_an()): ?>
+	<?php /* Von Pendlern: fuellt pendler.js (hoechstens drei), sichtbar nur mit Meldung oder Einladung zum Melden */ ?>
+	<section id="meldungen" class="section" aria-labelledby="meldungen-h" hidden>
+		<div class="section__head">
+			<h2 id="meldungen-h" class="section__title">Von Pendlern</h2>
+			<a class="section__more" href="<?= $root ?>aktuell/">Alle Meldungen</a>
+		</div>
 		<div class="card meldungen pd-start" id="pendler-start" hidden></div>
-<?php endif; ?>
 	</section>
+<?php endif; ?>
 
 <?php if ($ausblick): ?>
 	<section id="ausblick" class="section" aria-labelledby="ausblick-h">

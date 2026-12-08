@@ -11,7 +11,7 @@
 
 const NB_EIL_AKUT_S          = 4 * 3600;   // Eilmeldung gilt hoechstens so lange als akut
 const NB_EIL_HINWEIS_S       = 12 * 3600;  // bis dahin nennt die gruene Karte "Letzte vor …"
-const NB_STOERUNG_NACHLAUF_S  = 3600;      // aufgehobene Stoerung bleibt so lange unter "Aktuelle Meldungen"
+const NB_STOERUNG_NACHLAUF_S  = 3600;      // aufgehobene Stoerung bleibt so lange unter "Aktuelle Meldungen" (/aktuell/)
 const NB_BETRIEB_ALERT_ANTEIL = 0.25;      // darueber "Betrieb gestoert" statt "beeintraechtigt"
 const NB_ABF_MAX_AGE_S        = 10 * 60;   // so alt darf der Abfahrten-Cache fuer die Karte sein
 const NB_S3_VERSPAETUNG_MIN   = 15;        // ab so viel Verspaetung eines Nordbahnzugs erscheint die S3 als Ausweg
@@ -436,17 +436,23 @@ function nb_status_eil(array $data, array $items, $now = null)
 }
 
 /**
- * Ziel der Lagekarte "Eilmeldung": die Seite der akuten Eilmeldung (dieselbe, die
- * nb_status_eil nennt). Ohne akute Meldung kein Link.
+ * Ziel der Lagekarte "Eilmeldung": bei genau einer akuten Eilmeldung deren Seite
+ * (dieselbe, die nb_status_eil nennt), bei mehreren die Liste unter /aktuell/ (wie die
+ * Infrastruktur-Karte). Ohne akute Meldung kein Link.
  */
 function nb_status_eil_link(array $data, array $items, $now = null)
 {
     $now = $now ?? time();
     $akut = null;
+    $zahl = 0;
     foreach ($items as $it) {
         if (nb_eil_akut($data, $it, $now)) {
             $akut = $it;
+            $zahl++;
         }
+    }
+    if ($zahl > 1) {
+        return nb_root() . 'aktuell/';
     }
     if ($akut === null || ($akut['id'] ?? '') === '') {
         return '';
@@ -1217,8 +1223,7 @@ function nb_wichtig_items(array $data, $now = null)
 
 /**
  * Ein Eintrag der Wichtig-Listen (Rubrik, Titel, Text, bei Stoerungen Ende und Dauer).
- * $ausblendbar: mit Knopf zum Wegklicken (nur "Aktuelle Meldungen" auf der
- * Startseite), siehe nb_weg_knopf().
+ * $ausblendbar: mit Knopf zum Wegklicken, siehe nb_weg_knopf().
  */
 function nb_render_wichtig_eintrag(array $it, $now, $mitTag = true, $ausblendbar = false)
 {
@@ -1494,9 +1499,9 @@ function nb_render_hvv_eintrag(array $m, $now, $ausblendbar = false)
         . '</div>' . ($weg ? nb_weg_knopf('feed__weg', 'HVV-Meldung') : '') . '</li>';
 }
 
-/* ---------- Aktuelle Meldungen (Startseite) ----------
+/* ---------- Aktuelle Meldungen (/aktuell/) ----------
  * Ein Bereich statt getrennter Listen: nur was gerade gilt. Laufende Stoerungen
- * stehen als Karten unter den Lagekarten und fehlen hier; der Rueckblick liegt
+ * stehen auf /aktuell/ als eigene Karten darueber und fehlen hier; der Rueckblick liegt
  * auf /news/, /eilmeldungen/ und /stoerungen/. */
 
 /**
@@ -1544,9 +1549,9 @@ function nb_aktuelle_meldungen(array $data, ?array $hvv, $now = null)
 }
 
 /**
- * Inhalt des Bereichs "Aktuelle Meldungen" (wie renderMeldungen im Script); leer
- * heisst: Bereich ausblenden. Auf der Startseite ($ausblendbar) laesst sich jede
- * Meldung wegklicken, siehe nb_weg_knopf(); /aktuell/ zeigt immer alle.
+ * Inhalt des Bereichs "Aktuelle Meldungen" auf /aktuell/; leer heisst: nichts los.
+ * /aktuell/ zeigt immer alle (ohne $ausblendbar); mit $ausblendbar traegt jede
+ * Meldung einen Knopf zum Wegklicken, siehe nb_weg_knopf().
  */
 function nb_render_aktuelle_meldungen(array $liste, $now = null, $ausblendbar = true)
 {

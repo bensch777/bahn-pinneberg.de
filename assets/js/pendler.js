@@ -1,7 +1,7 @@
 /*
  * Pendlermeldungen (api/pendler.php): kurze Texte von Fahrgaesten zu Thema und Bahnhof,
  * optional an einer Fahrt. Dieses Script holt die laufenden Meldungen, zeichnet sie auf
- * der Startseite (Kasten unter "Aktuelle Meldungen"), in der aufgeklappten Fahrt der
+ * der Startseite (Bereich "Von Pendlern"), in der aufgeklappten Fahrt der
  * Tafel und auf /aktuell/, und bringt den Dialog zum Schreiben mit.
  *
  * Seiten melden sich mit nbPendler.start(root, { heimat: fn }) an und hoeren mit

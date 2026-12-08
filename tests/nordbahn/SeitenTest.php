@@ -48,16 +48,19 @@ function test_alle_seiten_rendern_ohne_fehler()
     $aktuell = t_seite_rendern('seiten/aktuell.php');
     t_contains('<a class="tabs__tab" href="../aktuell/" aria-current="page">Aktiv</a>', $aktuell, 'aktuell rendert mit aktivem Tab');
     t_contains('Gerade ist nichts los', $aktuell, 'aktuell ohne Daten: ruhige Lage');
-    // Lagekarten sind reine Anzeige; zu /aktuell/ fuehrt die Navigation (Meldungen, Reiter "Aktiv")
-    t_eq(false, strpos($start, 'href="./aktuell/"'), 'Lagekarten der Startseite sind keine Links');
+    // Ohne Daten sind die Lagekarten reine Anzeige; zu /aktuell/ fuehrt "Alle Meldungen" bei Von Pendlern
+    t_contains('<a class="section__more" href="./aktuell/">Alle Meldungen</a>', $start, 'Von Pendlern verlinkt alle Meldungen');
     t_eq(0, preg_match('/<a\b[^>]*\bclass="card status\b/', $start), 'keine Lagekarte als Link');
     t_contains('<div class="card status status--', $start, 'Lagekarten als div');
-    // Zuege zuerst: Lagekarten, dann die Abfahrten, erst darunter Stoerungskarten und Meldungen
-    $pos = array_map(function ($teil) use ($start) { return strpos($start, $teil); }, ['id="status"', 'id="abfahrten"', 'id="meldungen"', 'id="incidents"', 'id="meldungen-inhalt"']);
+    // Zuege zuerst: Lagekarten, dann die Abfahrten, darunter nur noch "Von Pendlern" (Einzelheiten ueber die Lagekarten)
+    $pos = array_map(function ($teil) use ($start) { return strpos($start, $teil); }, ['id="status"', 'id="abfahrten"', 'id="meldungen"', 'id="pendler-start"']);
     $sortiert = $pos;
     sort($sortiert);
-    t_assert(!in_array(false, $pos, true) && $pos === $sortiert, 'Reihenfolge der Startseite: Lage, Abfahrten, Meldungen mit Stoerungskarten');
-    t_contains('<section id="meldungen" class="section" aria-labelledby="meldungen-h" hidden>', $start, 'ohne Stoerung und Meldung bleibt der Bereich weg');
+    t_assert(!in_array(false, $pos, true) && $pos === $sortiert, 'Reihenfolge der Startseite: Lage, Abfahrten, Von Pendlern');
+    t_contains('<section id="meldungen" class="section" aria-labelledby="meldungen-h" hidden>', $start, 'Von Pendlern bleibt weg, bis pendler.js etwas zeigt');
+    t_contains('>Von Pendlern</h2>', $start, 'Bereich heisst Von Pendlern');
+    t_eq(false, strpos($start, 'id="incidents"'), 'keine Stoerungskarten mehr auf der Startseite');
+    t_eq(false, strpos($start, 'id="meldungen-inhalt"'), 'keine Meldungsliste mehr auf der Startseite');
     t_eq(12, substr_count($start, 'dep--skelett'), 'Platzhalterzeilen in beiden Nordbahn-Tafeln');
     t_contains("d.className+=' js'", $start, 'Klasse js schon im Head, vor dem ersten Zeichnen');
     t_contains("if(!d.hasAttribute('data-app'))", $start, 'ohne Start von dashboard.js faellt die Klasse wieder weg');
