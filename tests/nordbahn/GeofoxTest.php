@@ -305,7 +305,9 @@ function test_render_s3_html()
 
     $m = [['id' => 'U', 'titel' => 'S3: Signalstörung', 'text' => 'Es kommt zu Ausfällen.', 'geplant' => false, 'aktiv' => true, 'von' => '2026-10-15T07:30:00Z', 'bis' => '2026-10-15T10:00:00Z', 'linien' => ['S3', 'RB61'], 'stand' => ''],
         ['id' => 'B', 'titel' => 'Bauarbeiten', 'text' => '', 'geplant' => true, 'aktiv' => false, 'von' => '2026-10-17T20:00:00Z', 'bis' => '2026-10-20T02:00:00Z', 'linien' => ['S3'], 'stand' => '']];
-    t_contains('<li class="is-heute"><div class="feed__time">Heute, 09:30 Uhr</div><div><p class="feed__kicker feed__kicker--hvv">HVV-Meldung <span class="dep__ab dep__ab--aktiv">aktuell</span></p><p class="feed__title">S3: Signalstörung</p><p class="feed__meta">S3, RB61 · bis 12:00 Uhr<br>Es kommt zu Ausfällen.</p></div></li>', nb_render_hvv_eintrag($m[0], $now), 'aktuelle Meldung');
+    $hvv = nb_ch_hvv([], $m, $now);
+    t_eq(['hvv-U'], array_column($hvv, 'anker'), 'aktuelle ungeplante Meldung, geplante nicht');
+    t_eq(['HVV · S3, RB61', 'Aktiv bis 12:00', 'Es kommt zu Ausfällen.'], [$hvv[0]['quelle'], $hvv[0]['badge'], $hvv[0]['text']], 'Quelle, Status, Text');
     $hbf = nb_render_s3_abfahrten($liste, 'Hamburg Hbf');
     t_contains('<span class="dep__ziel">Pinneberg</span></div><div class="dep__platform">Gl. 14</div>', $hbf, 'Rueckrichtung ab Hbf');
 }
@@ -384,8 +386,9 @@ function test_s3_karte_richtet_sich_nur_nach_abfahrten()
     t_eq(['level' => 'ok', 'title' => 'S3 fährt planmäßig', 'detail' => ''], array_intersect_key($r['s3'], ['level' => 1, 'title' => 1, 'detail' => 1]), 'Meldung faerbt die Karte nicht');
     t_eq(['U'], array_column($r['s3']['meldungen'], 'id'), 'die Meldung steht weiter in der Liste');
     t_eq(true, $r['s3']['meldungen'][0]['aktiv'] && !$r['s3']['meldungen'][0]['geplant'], 'aktiv und ungeplant');
-    $liste = nb_aktuelle_meldungen(['stoerungen' => [], 'eilmeldungen_live' => [], 'eilmeldungen' => [], 'stoerungen_verlauf' => []], $r['s3']['meldungen'], t_now()->getTimestamp());
-    t_eq(['hvv'], array_column($liste, 'art'), 'und unter Aktuelle Meldungen');
+    $liste = nb_chronik_items(['stoerungen' => [], 'eilmeldungen_live' => [], 'eilmeldungen' => [], 'stoerungen_verlauf' => []], [], $r['s3']['meldungen'], null, t_now()->getTimestamp());
+    t_eq(['hvv'], array_column($liste, 'art'), 'und in der Chronik');
+    t_eq(['U'], array_keys(nordbahn_read_json(GF_HVV_LOG) ?? []), 'Logbuch der HVV-Meldungen fortgeschrieben');
 }
 
 function test_s3_abfahrten_echte_antwort()

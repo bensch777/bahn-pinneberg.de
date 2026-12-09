@@ -11,7 +11,6 @@
 
 const NB_EIL_AKUT_S          = 4 * 3600;   // Eilmeldung gilt hoechstens so lange als akut
 const NB_EIL_HINWEIS_S       = 12 * 3600;  // bis dahin nennt die gruene Karte "Letzte vor …"
-const NB_STOERUNG_NACHLAUF_S  = 3600;      // aufgehobene Stoerung bleibt so lange unter "Aktuelle Meldungen" (/aktuell/)
 const NB_BETRIEB_ALERT_ANTEIL = 0.25;      // darueber "Betrieb gestoert" statt "beeintraechtigt"
 const NB_ABF_MAX_AGE_S        = 10 * 60;   // so alt darf der Abfahrten-Cache fuer die Karte sein
 const NB_S3_VERSPAETUNG_MIN   = 15;        // ab so viel Verspaetung eines Nordbahnzugs erscheint die S3 als Ausweg
@@ -452,7 +451,7 @@ function nb_status_eil_link(array $data, array $items, $now = null)
         }
     }
     if ($zahl > 1) {
-        return nb_root() . 'aktuell/';
+        return nb_root() . 'aktuell/?zeige=aktiv';
     }
     if ($akut === null || ($akut['id'] ?? '') === '') {
         return '';
@@ -479,7 +478,7 @@ function nb_status_infra_link(array $data)
         return nb_link('stoerung', $list[0]['key'], nb_stoerung_titel($list[0]));
     }
 
-    return nb_root() . 'aktuell/';
+    return nb_root() . 'aktuell/?zeige=aktiv';
 }
 
 /** Letzter Stand der Abfahrten fuer den Bahnhof, wenn er juenger als zehn Minuten ist. */
@@ -792,71 +791,6 @@ function nb_status_kompakt(array $cards)
     }
 
     return ['alles' => $alles, 'detail' => $detail, 'rest' => !$alles && $gruen ? nb_aufzaehlung($gruen) . ' ok' : '', 'versteckt' => $versteckt];
-}
-
-/**
- * Karte einer laufenden Infrastrukturstoerung. $ausblendbar: mit Knopf zum
- * Wegklicken (Startseite), bis zum Start des Scripts versteckt, siehe nb_weg_knopf().
- */
-function nb_render_incident(array $s, $ausblendbar = false)
-{
-    $rows = [];
-    $abschnitte = [];
-    foreach ($s['abschnitte'] ?? [] as $a) {
-        $teil = implode(' – ', array_filter([$a['von'] ?? '', $a['bis'] ?? '']));
-        if (!empty($a['strecke'])) {
-            $teil .= ' (Strecke ' . $a['strecke'] . ')';
-        }
-        if ($teil !== '') {
-            $abschnitte[] = $teil;
-        }
-    }
-    $rows['Abschnitt'] = $abschnitte ? implode(', ', $abschnitte) : implode(', ', $s['betriebsstellen'] ?? []);
-    $rows['Auswirkung'] = implode(', ', array_unique(array_filter(array_map('nb_wirkung_lesbar', $s['wirkungen'] ?? []))));
-    $rows['Einschränkung'] = !empty($s['einschraenkung']) ? mb_strtoupper(mb_substr($s['einschraenkung'], 0, 1)) . mb_substr($s['einschraenkung'], 1) : '';
-
-    // Zeitraum als Satz plus Zeitbalken (wie renderIncident im Script). "abgelaufen" heisst:
-    // das gemeldete Ende ist vorbei, die Stoerung dauert aber an.
-    $now = time();
-    $start = nb_ts($s['beginn'] ?? '') ?? $now;
-    $ende = nb_ts($s['ende'] ?? '');
-    $abgelaufen = !empty($s['abgelaufen']);
-    $zeitraum = '<p class="zeitraum">' . nb_e(nb_zeitraum_satz($start, $ende, $now, null, $abgelaufen)) . '</p>' . nb_render_zeitbalken($start, $ende, $now, $abgelaufen);
-
-    // Liegt der Pendler-Text der KI vor, reichen Titel, Text und Zeitraum; die technischen
-    // Details (Originalmeldung, Abschnitt, Wirkung, Einschraenkung) zeigt die Karte nur, solange
-    // der Text noch fehlt.
-    $ki = !empty($s['ki_titel']) || !empty($s['ki_text']);
-    $titel = $ki && !empty($s['ki_titel']) ? $s['ki_titel'] : ($s['titel'] ?? 'Störung');
-    $text = $ki && !empty($s['ki_text']) ? $s['ki_text'] : ($s['text'] ?? '');
-    if ($ki) {
-        $rows = [];
-    }
-
-    $weg = $ausblendbar && !empty($s['key']);
-    $html = '<li class="card incident"' . ($weg ? ' data-weg-id="' . nb_e('st:' . $s['key']) . '"' : '') . '><h3 class="incident__title">' . nb_e($titel) . '</h3>';
-    $link = !empty($s['key']) && function_exists('nb_link') ? nb_link('stoerung', $s['key'], $titel) : '';
-    if ($text !== '') {
-        $html .= '<p class="incident__text">' . nb_e($text) . ($ki && !empty($s['ki_text']) ? nb_ki_marke() : '') . '</p>';
-    }
-    $html .= $zeitraum;
-    $rows = array_filter($rows, function ($v) { return $v !== ''; });
-    if ($rows) {
-        $html .= '<dl class="incident__meta">';
-        foreach ($rows as $label => $value) {
-            $html .= '<div><dt>' . nb_e($label) . '</dt><dd>' . nb_e($value) . '</dd></div>';
-        }
-        $html .= '</dl>';
-    }
-    if ($link !== '') {
-        $html .= '<p class="incident__link"><a href="' . nb_e($link) . '">Details und Verlauf</a></p>';
-    }
-    if ($weg) {
-        $html .= nb_weg_knopf('incident__weg', 'Störung');
-    }
-    $html .= '</li>';
-
-    return $html;
 }
 
 /**
@@ -1194,34 +1128,6 @@ function nb_wichtig_markieren(array $data, $now = null)
 }
 
 /**
- * Wichtige Stoerungen (auch laufende) und Eilmeldungen in einer Liste, juengste
- * zuerst. Felder: art (stoerung|eilmeldung), ts, titel, text, link, dazu key/start/
- * ende/aktiv bei Stoerungen und id bei Eilmeldungen.
- */
-function nb_wichtig_items(array $data, $now = null)
-{
-    $now = $now ?? time();
-    $out = [];
-    foreach (nb_verlauf_items($data, true) as $it) {
-        if ($it['wichtig']) {
-            $out[] = ['art' => 'stoerung', 'ts' => $it['start'], 'titel' => $it['titel'], 'text' => $it['text'], 'link' => nb_link('stoerung', $it['key'], $it['titel']),
-                'key' => $it['key'], 'start' => $it['start'], 'ende' => $it['aktiv'] ? $now : $it['ende'], 'aktiv' => $it['aktiv']];
-        }
-    }
-    foreach (nb_items($data) as $it) {
-        if ($it['wichtig']) {
-            $titel = $it['title'] !== '' ? $it['title'] : $it['id'];
-            $out[] = ['art' => 'eilmeldung', 'ts' => $it['stand'] ?? $it['ts'], 'titel' => $titel, 'text' => $it['text'], 'link' => nb_link('eilmeldung', $it['id'], $titel), 'id' => $it['id']];
-        }
-    }
-    usort($out, function ($a, $b) {
-        return $b['ts'] <=> $a['ts'];
-    });
-
-    return $out;
-}
-
-/**
  * Ein Eintrag der Wichtig-Listen (Rubrik, Titel, Text, bei Stoerungen Ende und Dauer).
  * $ausblendbar: mit Knopf zum Wegklicken, siehe nb_weg_knopf().
  */
@@ -1244,25 +1150,6 @@ function nb_render_wichtig_eintrag(array $it, $now, $mitTag = true, $ausblendbar
         . '</div>'
         . ($weg ? nb_weg_knopf('feed__weg', $it['art'] === 'stoerung' ? 'Störung' : 'Eilmeldung') : '')
         . '</li>';
-}
-
-/** Seite /news/: ein Abschnitt je Tag. */
-function nb_render_news(array $items, $now = null)
-{
-    $now = $now ?? time();
-    if (!$items) {
-        return '<section class="section"><ol class="feed card"><li><p class="feed__empty">Noch keine wichtige Meldung erfasst.</p></li></ol></section>';
-    }
-    $html = '';
-    foreach (nb_nach_tag($items, function ($it) { return $it['ts']; }) as $tag) {
-        $html .= '<section class="section"><h2 class="section__title">' . nb_e(nb_fmt_tag_lang($tag['ts'], $now)) . '</h2><ol class="feed card">';
-        foreach ($tag['items'] as $it) {
-            $html .= nb_render_wichtig_eintrag($it, $now, false);
-        }
-        $html .= '</ol></section>';
-    }
-
-    return $html;
 }
 
 /* ---------- S-Bahn S3 und HVV-Meldungen (inc/geofox.php) ---------- */
@@ -1473,100 +1360,6 @@ function nb_meldung_zeitraum(array $m, $now)
     return $bis !== null ? 'war ' . nb_fmt_bis($von ?? $bis, $bis, $now) : '';
 }
 
-/** Eine aktuelle HVV-Meldung als Listeneintrag (wie hvvEintrag im Script): Rubrik, Linien, Zeitraum, Text. */
-/** Eine aktuelle HVV-Meldung als Listeneintrag; $ausblendbar wie bei nb_render_wichtig_eintrag(). */
-function nb_render_hvv_eintrag(array $m, $now, $ausblendbar = false)
-{
-    $weg = $ausblendbar && ($m['id'] ?? '') !== '';
-    $meta = [];
-    if (!empty($m['linien'])) {
-        $meta[] = implode(', ', $m['linien']);
-    }
-    $zeitraum = nb_meldung_zeitraum($m, $now);
-    if ($zeitraum !== '') {
-        $meta[] = $zeitraum;
-    }
-    $text = (string) ($m['text'] ?? '');
-    if (mb_strlen($text) > 300) {
-        $text = rtrim(mb_substr($text, 0, 300)) . ' …';
-    }
-    $von = nb_ts($m['von'] ?? '') ?? nb_ts($m['stand'] ?? '') ?? $now;
-
-    return '<li class="is-heute"' . ($weg ? ' data-weg-id="' . nb_e('hvv:' . $m['id']) . '"' : '') . '><div class="feed__time">' . nb_e(nb_fmt_wann($von, $now)) . '</div><div>'
-        . '<p class="feed__kicker feed__kicker--hvv">HVV-Meldung <span class="dep__ab dep__ab--aktiv">aktuell</span></p>'
-        . '<p class="feed__title">' . (($m['link'] ?? '') !== '' ? '<a href="' . nb_e($m['link']) . '" rel="noopener nofollow">' . nb_e($m['titel'] ?? '') . '</a>' : nb_e($m['titel'] ?? '')) . '</p>'
-        . ($meta || $text !== '' ? '<p class="feed__meta">' . nb_e(implode(' · ', $meta)) . ($meta && $text !== '' ? '<br>' : '') . nb_e($text) . '</p>' : '')
-        . '</div>' . ($weg ? nb_weg_knopf('feed__weg', 'HVV-Meldung') : '') . '</li>';
-}
-
-/* ---------- Aktuelle Meldungen (/aktuell/) ----------
- * Ein Bereich statt getrennter Listen: nur was gerade gilt. Laufende Stoerungen
- * stehen auf /aktuell/ als eigene Karten darueber und fehlen hier; der Rueckblick liegt
- * auf /news/, /eilmeldungen/ und /stoerungen/. */
-
-/**
- * Aktuelle Meldungen aus allen Quellen, juengste zuerst: Eilmeldungen der letzten
- * NB_EIL_AKUT_S (wie die Lagekarte), Stoerungen bis NB_STOERUNG_NACHLAUF_S nach der
- * Aufhebung und ungeplante HVV-Meldungen, die jetzt gelten. Geplante HVV-Meldungen
- * (Bauarbeiten, Vorankuendigungen) bleiben draussen: ihr Zeitraum ist oft der der
- * Ankuendigung, nicht der Einschraenkung. Inhaltsgleiche HVV-Meldungen (gleiche
- * Linien und gleicher Zeitraum) zaehlen einmal.
- */
-function nb_aktuelle_meldungen(array $data, ?array $hvv, $now = null)
-{
-    $now = $now ?? time();
-    $liste = [];
-    foreach (nb_verlauf_items($data) as $it) {
-        if ($it['ende'] >= $now - NB_STOERUNG_NACHLAUF_S) {
-            $liste[] = ['art' => 'stoerung', 'ts' => $it['start'], 'titel' => $it['titel'], 'text' => $it['text'], 'link' => nb_link('stoerung', $it['key'], $it['titel']),
-                'key' => $it['key'], 'start' => $it['start'], 'ende' => $it['ende'], 'aktiv' => false];
-        }
-    }
-    foreach (nb_items($data) as $it) {
-        $ts = $it['stand'] ?? $it['ts'];
-        if (nb_eil_akut($data, $it, $now)) {
-            $titel = $it['title'] !== '' ? $it['title'] : $it['id'];
-            $liste[] = ['art' => 'eilmeldung', 'ts' => $ts, 'titel' => $titel, 'text' => $it['text'], 'link' => nb_link('eilmeldung', $it['id'], $titel), 'id' => $it['id']];
-        }
-    }
-    $gesehen = [];
-    foreach ($hvv ?? [] as $m) {
-        if (!is_array($m) || empty($m['aktiv']) || !empty($m['geplant'])) {
-            continue;
-        }
-        $schluessel = implode(',', $m['linien'] ?? []) . '|' . ($m['von'] ?? '') . '|' . ($m['bis'] ?? '');
-        if (isset($gesehen[$schluessel])) {
-            continue;
-        }
-        $gesehen[$schluessel] = true;
-        $liste[] = ['art' => 'hvv', 'ts' => nb_ts($m['von'] ?? '') ?? nb_ts($m['stand'] ?? '') ?? $now, 'meldung' => $m];
-    }
-    usort($liste, function ($a, $b) {
-        return $b['ts'] <=> $a['ts'];
-    });
-
-    return $liste;
-}
-
-/**
- * Inhalt des Bereichs "Aktuelle Meldungen" auf /aktuell/; leer heisst: nichts los.
- * /aktuell/ zeigt immer alle (ohne $ausblendbar); mit $ausblendbar traegt jede
- * Meldung einen Knopf zum Wegklicken, siehe nb_weg_knopf().
- */
-function nb_render_aktuelle_meldungen(array $liste, $now = null, $ausblendbar = true)
-{
-    $now = $now ?? time();
-    if (!$liste) {
-        return '';
-    }
-    $html = '<ol class="feed" id="meldungen-feed">';
-    foreach ($liste as $it) {
-        $html .= $it['art'] === 'hvv' ? nb_render_hvv_eintrag($it['meldung'], $now, $ausblendbar) : nb_render_wichtig_eintrag($it, $now, true, $ausblendbar);
-    }
-
-    return $html . '</ol>';
-}
-
 /** Balkenbreite in 5-Prozent-Stufen (0..100) fuer data-w, CSP-konform ohne Inline-Style. */
 function nb_bar_stufe($wert, $max)
 {
@@ -1665,7 +1458,7 @@ function nb_render_feed(array $items, $limit, $maxAgeDays, $now = null)
     return $html;
 }
 
-/* ---------- Archiv (eilmeldungen/, stoerungen/) ---------- */
+/* ---------- Tage und Blaettern (Chronik unter /aktuell/) ---------- */
 
 /** Berliner Kalendertag als "Y-m-d", zum Gruppieren. */
 function nb_tag_key($ts)
@@ -1713,78 +1506,6 @@ function nb_nach_tag(array $items, callable $zeit)
     return $gruppen;
 }
 
-/** Eilmeldungen (juengste zuerst, siehe nb_archiv_eil), ein Abschnitt je Tag. */
-function nb_render_archiv_eil(array $items, $now = null)
-{
-    $now = $now ?? time();
-    if (!$items) {
-        return '<section class="section"><ol class="feed card"><li><p class="feed__empty">Noch keine Eilmeldung erfasst.</p></li></ol></section>';
-    }
-    $zeit = function ($it) { return $it['stand'] ?? $it['ts']; };
-    $html = '';
-    foreach (nb_nach_tag($items, $zeit) as $tag) {
-        $heute = nb_ist_heute($tag['ts'], $now);
-        $html .= '<section class="section"><h2 class="section__title">' . nb_e(nb_fmt_tag_lang($tag['ts'], $now)) . '</h2><ol class="feed card">';
-        foreach ($tag['items'] as $it) {
-            $title = $it['title'] !== '' ? $it['title'] : $it['id'];
-            $tooltip = !empty($it['original']) && $it['original'] !== $it['title'] ? ' title="Nordbahn: ' . nb_e($it['original']) . '"' : '';
-            $html .= '<li id="' . nb_e(nb_anker($it['id'])) . '"' . ($heute ? ' class="is-heute"' : '') . '><div class="feed__time">' . nb_e(nb_fmt_uhr($zeit($it))) . '</div><div><p class="feed__title"' . $tooltip . '>'
-                . '<a href="' . nb_e(nb_link('eilmeldung', $it['id'], $title)) . '">' . nb_e($title) . '</a></p>'
-                . (($it['text'] ?? '') !== '' ? '<p class="feed__meta">' . nb_e($it['text']) . nb_ki_marke() . '</p>' : '') . '</div></li>';
-        }
-        $html .= '</ol></section>';
-    }
-
-    return $html;
-}
-
-/** Infrastrukturstoerungen (nach Beginn absteigend, siehe nb_archiv_stoerungen), ein Abschnitt je Tag. */
-function nb_render_archiv_stoerungen(array $items, $now = null)
-{
-    $now = $now ?? time();
-    if (!$items) {
-        return '<section class="section"><ol class="feed card"><li><p class="feed__empty">Noch keine Infrastrukturstörung erfasst.</p></li></ol></section>';
-    }
-    $html = '';
-    foreach (nb_nach_tag($items, function ($it) { return $it['start']; }) as $tag) {
-        $heute = nb_ist_heute($tag['ts'], $now);
-        $html .= '<section class="section"><h2 class="section__title">' . nb_e(nb_fmt_tag_lang($tag['ts'], $now)) . '</h2><ol class="feed card">';
-        foreach ($tag['items'] as $it) {
-            $meta = !empty($it['aktiv'])
-                ? 'dauert an · bisher ' . nb_dauer(max($now, $it['ende']) - $it['start'])
-                : nb_fmt_bis($it['start'], $it['ende'], $now) . ' · ' . nb_dauer($it['ende'] - $it['start']);
-            $html .= '<li id="' . nb_e(nb_anker($it['key'])) . '"' . ($heute || !empty($it['aktiv']) ? ' class="is-heute"' : '') . '><div class="feed__time">' . nb_e(nb_fmt_uhr($it['start'])) . '</div><div>'
-                . '<p class="feed__title"><a href="' . nb_e(nb_link('stoerung', $it['key'], $it['titel'])) . '">' . nb_e($it['titel']) . '</a>' . (!empty($it['aktiv']) ? ' <span class="dep__ab dep__ab--aktiv">aktiv</span>' : '') . '</p>'
-                . '<p class="feed__meta">' . nb_e($meta) . ($it['text'] !== '' ? '<br>' . nb_e($it['text']) . nb_ki_marke() : '') . '</p></div></li>';
-        }
-        $html .= '</ol></section>';
-    }
-
-    return $html;
-}
-
-/** Alle Eilmeldungen fuer das Archiv, juengste zuerst (nach Stand der Nordbahn, sonst Erfassung). */
-function nb_archiv_eil(array $data)
-{
-    $items = nb_items($data);
-    usort($items, function ($a, $b) {
-        return ($b['stand'] ?? $b['ts']) <=> ($a['stand'] ?? $a['ts']);
-    });
-
-    return $items;
-}
-
-/** Alle Infrastrukturstoerungen fuer das Archiv, aktive eingeschlossen, nach Beginn absteigend. */
-function nb_archiv_stoerungen(array $data)
-{
-    $items = nb_verlauf_items($data, true);
-    usort($items, function ($a, $b) {
-        return $b['start'] <=> $a['start'];
-    });
-
-    return $items;
-}
-
 /**
  * Eine Seite einer langen Liste. Mit $zeit (Zeitstempel je Eintrag) endet eine Seite
  * nie mitten in einem Tag: sie fuellt sich mit ganzen Tagen, bis mindestens
@@ -1826,7 +1547,7 @@ function nb_seite(array $items, $proSeite, $seite, ?callable $zeit = null)
 /** URL einer Seite: Seite 1 ohne Parameter. */
 function nb_seite_url($basis, $seite)
 {
-    return $seite > 1 ? $basis . '?seite=' . (int) $seite : $basis;
+    return $seite > 1 ? $basis . (strpos($basis, '?') === false ? '?' : '&') . 'seite=' . (int) $seite : $basis;
 }
 
 /** Blaettern unter der Liste: neuere links, aeltere rechts, dazwischen die Seitenzahl. */
@@ -1839,18 +1560,6 @@ function nb_render_seitennav(array $s, $basis)
     $aeltere = $s['seite'] < $s['seiten'] ? '<a class="pager__link" href="' . nb_e(nb_seite_url($basis, $s['seite'] + 1)) . '" rel="next">&Auml;ltere Meldungen &rarr;</a>' : '<span></span>';
 
     return '<nav class="pager" aria-label="Seiten">' . $neuere . '<span class="pager__info">Seite ' . (int) $s['seite'] . ' von ' . (int) $s['seiten'] . '</span>' . $aeltere . '</nav>';
-}
-
-/** Filterleiste der vier Meldungsseiten; jede bleibt eine eigene Adresse. $aktiv: aktuell, news, eilmeldungen oder stoerungen. */
-function nb_render_meldungen_tabs($root, $aktiv)
-{
-    $tabs = ['aktuell' => 'Aktiv', 'news' => 'Wichtig', 'eilmeldungen' => 'Eilmeldungen', 'stoerungen' => 'St&ouml;rungen'];
-    $html = '<nav class="tabs" aria-label="Meldungen filtern">';
-    foreach ($tabs as $pfad => $label) {
-        $html .= '<a class="tabs__tab" href="' . nb_e($root . $pfad . '/') . '"' . ($pfad === $aktiv ? ' aria-current="page"' : '') . '>' . $label . '</a>';
-    }
-
-    return $html . '</nav>';
 }
 
 /**
@@ -1943,7 +1652,7 @@ function nb_render_kopf($root, $aktiv, $tools = '')
 {
     $bereiche = [
         'lage' => ['', 'Start', ['lage']],
-        'news' => ['news/', 'Meldungen', ['aktuell', 'news', 'eilmeldungen', 'stoerungen', 'ereignis']],
+        'aktuell' => ['aktuell/', 'Meldungen', ['aktuell', 'ereignis']],
         'karte' => ['karte/', 'Live-Karte', ['karte']],
         'statistik' => ['statistik/', 'Statistik', ['statistik']],
     ];
@@ -1977,7 +1686,7 @@ function nb_render_kopf($root, $aktiv, $tools = '')
     // den Dialog, sonst fuehrt der Link nach /aktuell/ und oeffnet ihn dort.
     $melden = '';
     if (function_exists('nordbahn_pendler_an') && nordbahn_pendler_an()) {
-        $melden = '<a class="tool pd-kopf-melden" href="' . nb_e($root) . 'aktuell/?melden=1#pendler" title="Pendlermeldung schreiben">'
+        $melden = '<a class="tool pd-kopf-melden" href="' . nb_e($root) . 'aktuell/?melden=1" title="Pendlermeldung schreiben">'
             . '<svg class="tool__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v11h2v1.8L8.3 16H20V5H4Zm7 2h2v3h3v2h-3v3h-2v-3H8v-2h3V7Z"/></svg>'
             . '<span>Melden</span></a>';
     }
@@ -2238,7 +1947,7 @@ function nb_lage_md(array $data, $abf, $heimat, $now = null, $gf = null)
     $md .= "## Quellen und Links\n\n";
     $md .= "- Website: " . $site . "/\n";
     $md .= "- Beschreibung für Assistenten: " . $site . "/llms.txt\n";
-    $md .= "- Archiv: " . $site . "/eilmeldungen/ und " . $site . "/stoerungen/, Statistik: " . $site . "/statistik/\n";
+    $md .= "- Alle Meldungen: " . $site . "/aktuell/ (Filter ?zeige=aktiv, nordbahn, stoerungen), Statistik: " . $site . "/statistik/\n";
     $md .= "- Quellen: Stationsmonitor der Nordbahn (Abfahrten), nordbahn.de (Eilmeldungen), strecken-info.de der DB InfraGO (Infrastrukturstörungen)" . ($gf !== null ? ', hvv.de über die Geofox-Schnittstelle (S3, HVV-Meldungen)' : '') . ". Verbindliche Auskünfte gibt nur die Nordbahn.\n";
 
     return $md;
@@ -2315,3 +2024,4 @@ function nb_lage_md_s3($gf, $now)
 require_once __DIR__ . '/zuglog.php';
 require_once __DIR__ . '/ereignis.php';
 require_once __DIR__ . '/geofox.php';
+require_once __DIR__ . '/chronik.php';

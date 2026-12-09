@@ -140,7 +140,7 @@ function nb_fehler_antwort($code = null, $pfad = null)
 <?php endif; ?>
 		</p>
 		<nav class="fehler__weiter" aria-label="Weitere Seiten">
-			<a href="<?= $root ?>news/">Meldungen</a>
+			<a href="<?= $root ?>aktuell/">Meldungen</a>
 			<a href="<?= $root ?>karte/">Live-Karte</a>
 			<a href="<?= $root ?>statistik/">Statistik</a>
 			<a href="<?= $root ?>faq/">H&auml;ufige Fragen</a>

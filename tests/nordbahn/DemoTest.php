@@ -65,7 +65,9 @@ function test_demo_daten_fuellen_den_cache()
         t_eq('Nordbahn fährt nach Baufahrplan', nb_status_betrieb($abf, nb_baufahrplan($data, $jetzt))['title'], 'bau: Lagekarte nennt den Baufahrplan');
 
         t_demo_fuellen('leicht', $dir);
-        t_eq(1, count(nb_aktuelle_meldungen(['stoerungen_verlauf' => array_values($lesen('stoerungen-log.json'))] + $lesen('data.json'), null, $jetzt)), 'leicht: eine gerade aufgehobene Stoerung unter den aktuellen Meldungen');
+        $chronik = nb_ch_stoerungen(['stoerungen_verlauf' => array_values($lesen('stoerungen-log.json'))] + $lesen('data.json'), $jetzt);
+        t_eq('Aufgehoben', substr($chronik[0]['badge'], 0, 10), 'leicht: oben eine gerade aufgehobene Stoerung in der Chronik');
+        t_eq([], nb_chronik_filtern($chronik, 'aktiv'), 'leicht: keine laufende Stoerung');
     } finally {
         foreach (array_merge(glob($dir . '/zuglog/*') ?: [], glob($dir . '/*') ?: []) as $f) {
             is_dir($f) ? @rmdir($f) : @unlink($f);

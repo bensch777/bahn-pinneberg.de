@@ -27,7 +27,7 @@ if (!$gefunden) {
     $title = 'Störung nicht gefunden – Bahn-Pinneberg.de';
     $ogTitle = 'Störung nicht gefunden';
     $description = 'Diese Störung ist nicht im Logbuch von Bahn-Pinneberg.de.';
-    $pageUrl = SITE_URL . '/stoerungen/';
+    $pageUrl = SITE_URL . '/aktuell/?zeige=stoerungen';
     $ogBild = 'info';
     $jsonLd = null;
 } else {
@@ -103,7 +103,7 @@ if (!$gefunden) {
 		<header class="artikel__kopf">
 			<p class="artikel__dachzeile"><span class="artikel__rubrik">Infrastrukturst&ouml;rung</span></p>
 			<h1 class="artikel__titel">St&ouml;rung nicht gefunden</h1>
-			<p class="artikel__vorspann">Diese St&ouml;rung ist nicht im Logbuch. Alle erfassten St&ouml;rungen stehen im <a href="<?= $root ?>stoerungen/">Archiv</a>.</p>
+			<p class="artikel__vorspann">Diese St&ouml;rung ist nicht im Logbuch. Alle erfassten St&ouml;rungen stehen unter <a href="<?= $root ?>aktuell/?zeige=stoerungen">Meldungen</a>.</p>
 		</header>
 	</article>
 <?php else: ?>
