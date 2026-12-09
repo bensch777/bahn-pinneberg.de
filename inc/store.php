@@ -500,34 +500,6 @@ function nordbahn_stoerungen_halten(array $payload, $vorher, $now)
     return $payload;
 }
 
-const NORDBAHN_EIL_HALTEN_S = 7200;
-
-/**
- * Konnte n8n nordbahn.de nicht lesen (quellen.nordbahn_ok false), bleibt die Live-Liste
- * des letzten erfolgreichen Abrufs bis zu zwei Stunden stehen. Eine Eilmeldung gilt
- * solange als akut, wie sie dort steht (nb_eil_akut); ohne diesen Halt waere sie beim
- * ersten Aussetzer verschwunden. eilmeldungen_stand ist die Zeit des letzten
- * erfolgreichen Abrufs; nordbahn_ok bleibt ehrlich false, das Logbuch ruht (push.php).
- * Nach zwei Stunden faellt die Liste weg und es zaehlt wieder das Alter der Meldung.
- */
-function nordbahn_eil_halten(array $payload, $vorher, $now)
-{
-    if (!empty($payload['quellen']['nordbahn_ok'])) {
-        $payload['eilmeldungen_stand'] = $payload['received_at'];
-
-        return $payload;
-    }
-    $stand = is_array($vorher) ? (string) ($vorher['eilmeldungen_stand'] ?? (!empty($vorher['quellen']['nordbahn_ok']) ? ($vorher['received_at'] ?? '') : '')) : '';
-    $ts = $stand !== '' ? strtotime($stand) : false;
-    if ($ts === false || $now - $ts > NORDBAHN_EIL_HALTEN_S) {
-        return $payload;
-    }
-    $payload['eilmeldungen_live'] = is_array($vorher['eilmeldungen_live'] ?? null) ? $vorher['eilmeldungen_live'] : [];
-    $payload['eilmeldungen_stand'] = $stand;
-
-    return $payload;
-}
-
 /**
  * Traegt die aktiven Stoerungen ins Logbuch ein: neue bekommen first_seen,
  * bekannte nur ein frisches last_seen und die aktuellen Felder. Eintraege,
