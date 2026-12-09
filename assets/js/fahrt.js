@@ -180,13 +180,25 @@
 		};
 	}
 
-	/** Lage in einem Satz, wie in der Liste der Live-Karte. */
+	/**
+	 * Lage in einem Satz, wie in der Liste der Live-Karte. Gerechnet jetzt im Browser aus den
+	 * Ist-Zeiten der Halte, nicht aus der Lage des Servers: die stammt vom Zeitpunkt des
+	 * Abrufs und zeigt sonst z. B. um 08:19 noch "Naechster Halt Tornesch 08:18".
+	 */
 	function lageText(z, r, now) {
 		if (r.angekommen) return 'Angekommen in ' + r.ziel.name;
-		var l = z.lage || {};
-		if (z.status === 'wartet' && l.bei) return 'Steht in ' + l.bei.name + (l.bei.ab ? ', Abfahrt ' + uhr(l.bei.ab) : '') + (l.bei.gleis ? ', Gleis ' + l.bei.gleis : '');
-		if (z.status === 'halt' && l.bei) return 'Hält in ' + l.bei.name + (l.bei.ab ? ', weiter ' + uhr(l.bei.ab) : '');
-		if (z.status === 'unterwegs' && l.nach) return 'Nächster Halt ' + l.nach.name + ' ' + uhr(l.nach.an || l.nach.ab);
+		var h = r.h, vorher = null;
+		for (var i = 0; i < h.length; i++) {
+			if (!bedient(h[i])) continue;
+			var an = anMs(h[i]), ab = abMs(h[i]);
+			if (isNaN(an) && isNaN(ab)) continue;
+			if (now < (isNaN(an) ? ab : an)) {
+				if (!vorher) return 'Steht in ' + h[i].name + ', Abfahrt ' + uhr(h[i].ab_ist || h[i].ab) + (h[i].gleis ? ', Gleis ' + h[i].gleis : '');
+				return 'Nächster Halt ' + h[i].name + ' ' + uhr(h[i].an_ist || h[i].an || h[i].ab_ist || h[i].ab);
+			}
+			if (!isNaN(ab) && now < ab) return 'Hält in ' + h[i].name + ', weiter ' + uhr(h[i].ab_ist || h[i].ab);
+			vorher = h[i];
+		}
 		return '';
 	}
 
@@ -476,6 +488,8 @@
 		var t = { list: list, ctx: ctx };
 		state.tafeln.push(t);
 		tafelRender(t);
+		// Die Tafel hat frische Zeiten: Meine Fahrt gleich mitziehen, damit beide denselben Stand zeigen
+		if (lesen() && Date.now() - state.geholt > 15000) holen(true);
 	}
 
 	/* ---------- Start ---------- */

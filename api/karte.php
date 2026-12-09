@@ -505,6 +505,61 @@ function ka_zug_bauen(array $detail, DateTime $now, array $tafel = [])
 /* ---------- Aufbau ---------- */
 
 /**
+ * Abfahrtszeiten wie auf der Tafel: Die Zugauskunft (?zug=) und die Tafel eines Bahnhofs
+ * melden fuer dieselbe Abfahrt nicht immer dieselbe Prognose. Die Abfahrtstafel der
+ * Startseite zeigt die Tafel, also gilt sie auch hier ("Meine Fahrt" und "Naechste Zuege"
+ * duerfen sich nicht widersprechen). $zeilen: Bahnhofs-ID => Zeile aus abf_parse.
+ */
+function ka_tafel_prognose(array $halte, array $zeilen)
+{
+    foreach ($halte as $i => $h) {
+        $row = $zeilen[$h['id']] ?? null;
+        if ($row === null || !empty($row['ausfall']) || $row['ist'] === null || $h['ab'] === null) {
+            continue;
+        }
+        // Nur dieselbe Abfahrt (Planzeit gleich), nicht etwa die Rueckfahrt am Endbahnhof
+        if (abs($row['zeit']->getTimestamp() - $h['ab']->getTimestamp()) >= 60) {
+            continue;
+        }
+        $ist = clone $h['ab'];
+        $ist->modify(($row['verspaetung'] >= 0 ? '+' : '') . (int) $row['verspaetung'] . ' minutes');
+        $halte[$i]['ab_ist'] = $ist;
+        $halte[$i]['ab_min'] = (int) $row['verspaetung'];
+        if ($h['an_ist'] !== null && $h['an_ist'] > $ist) {
+            $halte[$i]['an_ist'] = clone $ist;
+        }
+    }
+
+    return $halte;
+}
+
+/**
+ * Die frisch geholten Zugauskuenfte auch der Abfahrtstafel geben (Cache von
+ * abf_zug_eintraege): sonst rechnet die Tafel die Ankunft am Ziel mit einer bis zu
+ * ABF_ZUG_TTL alten Auskunft und zeigt eine andere Zeit als "Meine Fahrt".
+ */
+function ka_zuege_teilen(array $zuege, array $antworten)
+{
+    $neu = [];
+    foreach ($zuege as $zug) {
+        $xml = $antworten[abf_zug_url($zug)] ?? null;
+        $eintrag = $xml !== null ? abf_parse_zug($xml) : null;
+        if (is_array($eintrag) && !empty($eintrag['halte'])) {
+            $neu[(string) $zug] = ['t' => time()] + $eintrag; // Uhr wie in abf_zug_eintraege
+        }
+    }
+    if (!$neu) {
+        return;
+    }
+    $cache = nordbahn_read_json(ABF_ZUG_CACHE);
+    $cache = (is_array($cache) ? $cache : []);
+    foreach ($neu as $zug => $eintrag) {
+        $cache[$zug] = $eintrag;
+    }
+    nordbahn_write_json(ABF_ZUG_CACHE, $cache);
+}
+
+/**
  * Kompletter Stand: Tafeln aller Bahnhoefe lesen, Kandidaten bestimmen, Laufwege
  * holen, Lage rechnen. $alt ist der vorige Stand (Zuege, die auf keiner Tafel
  * mehr stehen, bleiben daraus bekannt; scheitert eine Laufweg-Abfrage, gilt der
@@ -520,6 +575,7 @@ function ka_build($fetch = 'abf_fetch', ?DateTime $now = null, ?array $alt = nul
 
     // Kandidaten: Zugnummern mit der fruehesten Abfahrt auf irgendeiner Tafel
     $kandidaten = [];
+    $tafelZeilen = []; // Zugnummer => Bahnhof => Zeile der Tafel
     foreach (KA_STATIONEN as $id) {
         $xml = $tafeln[abf_url($id)] ?? null;
         $rows = $xml !== null ? abf_parse($xml, $now, $stand) : null;
@@ -528,6 +584,7 @@ function ka_build($fetch = 'abf_fetch', ?DateTime $now = null, ?array $alt = nul
             if ($row['zug'] === '' || $row['bus'] || !preg_match('/^RB\s*\d/i', $row['linie'])) {
                 continue;
             }
+            $tafelZeilen[$row['zug']][$id] = $row;
             $t = ($row['ist'] ?: $row['zeit'])->getTimestamp();
             if (!isset($kandidaten[$row['zug']]) || $t < $kandidaten[$row['zug']]['t']) {
                 $kandidaten[$row['zug']] = ['t' => $t, 'wagen' => $row['wagen']];
@@ -565,6 +622,8 @@ function ka_build($fetch = 'abf_fetch', ?DateTime $now = null, ?array $alt = nul
     $zuege = array_slice(array_keys($queue), 0, KA_ZUG_MAX);
     $antworten = $zuege ? abf_fetch_many(array_map('abf_zug_url', $zuege), $fetch) : [];
 
+    ka_zuege_teilen($zuege, $antworten);
+
     $out = [];
     foreach ($zuege as $zug) {
         $detail = ka_parse_zug($antworten[abf_zug_url($zug)] ?? '', $now);
@@ -585,6 +644,7 @@ function ka_build($fetch = 'abf_fetch', ?DateTime $now = null, ?array $alt = nul
         if ($detail['zug'] === '') {
             $detail['zug'] = (string) $zug;
         }
+        $detail['halte'] = ka_tafel_prognose($detail['halte'], $tafelZeilen[$zug] ?? []);
         $z = ka_zug_bauen($detail, $now, ['wagen' => $kandidaten[$zug]['wagen'] ?? ($alte[$zug]['wagen'] ?? null)]);
         if ($z !== null) {
             $out[] = $z;
