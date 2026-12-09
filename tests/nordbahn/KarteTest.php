@@ -156,7 +156,15 @@ function test_karte_verspaetung_verschiebt_die_lage()
         ['ADF', 'Hamburg Dammtor', '10:37', '10:38', ['an_min' => 3, 'ab_min' => 3]],
         ['AH', 'Hamburg Hbf', '10:41', '', ['an_min' => 3]],
     ]);
-    $z = t_karte_zug(t_karte(t_karte_standard(['81871' => $lauf]), '2026-10-15 10:10:00'), '81871');
+    // Die Tafeln melden dieselbe Prognose wie die Zugauskunft
+    $z81871 = ['zug' => '81871', 'linie' => 'RB 71', 'ziel' => ['AH', 'Hamburg Hbf']];
+    $tafeln = [
+        'AEL' => [['zeit' => '10:08', 'prognosemin' => 6] + $z81871],
+        'ATM' => [['zeit' => '10:14', 'prognosemin' => 5] + $z81871],
+        'APD' => [['zeit' => '10:18', 'prognosemin' => 5] + $z81871],
+        'AP'  => [['zeit' => '10:22', 'prognosemin' => 4] + $z81871],
+    ];
+    $z = t_karte_zug(t_karte(t_karte_standard(['81871' => $lauf], $tafeln), '2026-10-15 10:10:00'), '81871');
     t_eq('unterwegs', $z['status'], 'um 10:10 noch vor Elmshorn');
     t_eq(6, $z['verspaetung'], 'Verspaetung am naechsten Halt');
     t_eq('10:13', t_uhr($z['lage']['nach']['an']), 'Ist-Ankunft');
@@ -169,9 +177,43 @@ function test_karte_verspaetung_verschiebt_die_lage()
 
     // Um 10:10 haelt er laut Ist noch nicht in Elmshorn; um 10:13:30 steht er dort
     // (mit der Abfahrtssekunde 10:14:00 gilt er als abgefahren)
-    $z = t_karte_zug(t_karte(t_karte_standard(['81871' => $lauf]), '2026-10-15 10:13:30'), '81871');
+    $z = t_karte_zug(t_karte(t_karte_standard(['81871' => $lauf], $tafeln), '2026-10-15 10:13:30'), '81871');
     t_eq('halt', $z['status'], 'Ist-Ankunft 10:13, Ist-Abfahrt 10:14');
     t_eq('AEL', $z['lage']['bei']['id'], 'in Elmshorn');
+}
+
+function test_karte_abfahrt_wie_auf_der_tafel()
+{
+    // Zugauskunft: Prisdorf +4, Hbf +4; die Tafel in Prisdorf sagt schon +6.
+    // Meine Fahrt (Karte) und Naechste Zuege (Tafel) sollen dieselbe Abfahrt zeigen.
+    $lauf = t_zug('81871', 'RB 71', 'Verspätung eines vorausfahrenden Zuges', [
+        ['AWST', 'Wrist', '', '09:53'],
+        ['AEL', 'Elmshorn', '10:07', '10:08', ['an_min' => 4, 'ab_min' => 4]],
+        ['ATM', 'Tornesch', '10:13', '10:14', ['an_min' => 4, 'ab_min' => 4]],
+        ['APD', 'Prisdorf', '10:17', '10:18', ['an_min' => 4, 'ab_min' => 4]],
+        ['AP', 'Pinneberg', '10:21', '10:22', ['an_min' => 4, 'ab_min' => 4]],
+        ['ADF', 'Hamburg Dammtor', '10:37', '10:38', ['an_min' => 4, 'ab_min' => 4]],
+        ['AH', 'Hamburg Hbf', '10:41', '', ['an_min' => 4]],
+    ]);
+    $z81871 = ['zug' => '81871', 'linie' => 'RB 71', 'ziel' => ['AH', 'Hamburg Hbf']];
+    $quellen = t_karte_standard(['81871' => $lauf], [
+        'ATM' => [['zeit' => '10:14', 'prognosemin' => 4] + $z81871],
+        'APD' => [['zeit' => '10:18', 'prognosemin' => 6, 'prognose' => '+ 6 Min'] + $z81871],
+    ]);
+    $z = t_karte_zug(t_karte($quellen), '81871');
+    $apd = $z['halte'][3];
+    t_eq('APD', $apd['id'], 'Prisdorf');
+    t_eq('10:24', t_uhr($apd['ab_ist']), 'Abfahrt wie auf der Tafel (+6)');
+    t_eq(6, $apd['verspaetung'], 'Verspaetung wie auf der Tafel');
+    t_eq('10:21', t_uhr($apd['an_ist']), 'Ankunft bleibt aus der Zugauskunft');
+    t_eq('10:45', t_uhr($z['halte'][6]['an_ist']), 'Ankunft am Ziel aus der Zugauskunft');
+    t_eq('10:18', t_uhr($z['halte'][2]['ab_ist']), 'Tornesch wie auf seiner Tafel');
+
+    // Die Tafel der Startseite rechnet die Ankunft mit derselben, frischen Zugauskunft
+    $cache = nordbahn_read_json(ABF_ZUG_CACHE);
+    t_eq(true, isset($cache['81871']), 'Zugauskunft fuer die Tafel abgelegt');
+    t_eq(4, $cache['81871']['halte'][6]['an_min'], 'mit der Prognose am Ziel');
+    t_eq(true, time() - $cache['81871']['t'] < 5, 'als frisch markiert');
 }
 
 function test_karte_entfallener_halt_wird_uebersprungen()
