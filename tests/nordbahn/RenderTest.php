@@ -856,43 +856,7 @@ function test_eilmeldung_nicht_mehr_auf_nordbahn_de_ist_erledigt()
     t_eq('', nb_status_eil_link($data, nb_items($data), $jetzt), 'nichts akut: kein Link');
 
     $data['quellen']['nordbahn_ok'] = false;
-    t_eq(['em-weg', 'em-da'], $ids($data), 'nordbahn.de nicht lesbar, kein gehaltener Stand: nur das Alter zaehlt');
-}
-
-function test_eilmeldung_bleibt_akut_solange_live()
-{
-    $jetzt = time();
-    $iso = function ($ts) { return gmdate('Y-m-d\TH:i:s\Z', $ts); };
-    $alt = ['id' => 'em-altona', 'title' => 'RB61/RB71 bis auf Weiteres nach Altona umgeleitet', 'seen_at' => $iso($jetzt - 30 * 3600)];
-    $data = [
-        'received_at'       => $iso($jetzt - 60),
-        'quellen'           => ['strecken_info_ok' => true, 'nordbahn_ok' => true],
-        'stoerungen'        => [],
-        'stoerungen_verlauf' => [],
-        'eilmeldungen'      => [$alt],
-        'eilmeldungen_live' => [['id' => 'em-altona', 'title' => $alt['title'], 'stand' => $iso($jetzt - 30 * 3600), 'link' => 'https://www.nordbahn.de/x/']],
-    ];
-    $ids = function ($d) use ($jetzt) { return array_column(nb_chronik_filtern(nb_chronik_items($d, null, null, null, $jetzt), 'aktiv'), 'anker'); };
-    t_eq(['em-altona'], $ids($data), '30 Stunden alt, aber noch auf nordbahn.de: aktuell');
-    t_eq('warn', nb_status_eil($data, nb_items($data), $jetzt)['level'], 'Lagekarte zeigt sie weiter');
-    nb_root('./');
-    t_eq('aktiv', nb_eilmeldung_verlauf($data, nb_items($data)[0], $jetzt)['status'], 'Eilmeldungsseite: aktiv');
-
-    // Aussetzer bei nordbahn.de: push.php haelt die Liste, eilmeldungen_stand ist der letzte gute Abruf
-    $gehalten = $data;
-    $gehalten['quellen']['nordbahn_ok'] = false;
-    $gehalten['eilmeldungen_stand'] = $iso($jetzt - 90 * 60);
-    t_eq(['em-altona'], $ids($gehalten), 'Aussetzer, Liste gehalten: bleibt aktuell');
-    $gehalten['eilmeldungen_live'] = [];
-    t_eq([], $ids($gehalten), 'gehaltener Stand ohne die Meldung: erledigt');
-
-    // Liste zu alt (Aussetzer laenger als zwei Stunden oder kein Push mehr): nur das Alter zaehlt
-    $veraltet = $data;
-    $veraltet['received_at'] = $iso($jetzt - 3 * 3600);
-    t_eq([], $ids($veraltet), 'veraltete Live-Liste: alte Meldung bleibt nicht ewig stehen');
-    $veraltet['eilmeldungen'][] = ['id' => 'em-neu', 'title' => 'RB71: Zugausfall', 'seen_at' => $iso($jetzt - 3600)];
-    t_eq(['em-neu'], $ids($veraltet), 'veraltete Live-Liste: junge Meldung zaehlt nach Alter');
-    t_eq(NORDBAHN_EIL_HALTEN_S, NB_EIL_LISTE_GILT_S, 'Halten in push.php und Gueltigkeit in der Anzeige gleich lang');
+    t_eq(['em-weg', 'em-da'], $ids($data), 'nordbahn.de nicht lesbar: nur das Alter zaehlt');
 }
 
 function test_lagekarten_kompakt()

@@ -9,8 +9,7 @@
  * im Script uebereinstimmen.
  */
 
-const NB_EIL_AKUT_S          = 4 * 3600;   // ohne verlaessliche Live-Liste gilt eine Eilmeldung so lange als akut
-const NB_EIL_LISTE_GILT_S    = 2 * 3600;   // so alt darf die Live-Liste von nordbahn.de sein (wie NORDBAHN_EIL_HALTEN_S)
+const NB_EIL_AKUT_S          = 4 * 3600;   // Eilmeldung gilt hoechstens so lange als akut
 const NB_EIL_HINWEIS_S       = 12 * 3600;  // bis dahin nennt die gruene Karte "Letzte vor …"
 const NB_BETRIEB_ALERT_ANTEIL = 0.25;      // darueber "Betrieb gestoert" statt "beeintraechtigt"
 const NB_ABF_MAX_AGE_S        = 10 * 60;   // so alt darf der Abfahrten-Cache fuer die Karte sein
@@ -393,33 +392,18 @@ function nb_status_infra(array $data, $now = null)
 }
 
 /**
- * Zeitpunkt des letzten erfolgreichen Abrufs von nordbahn.de: bei lesbarer Seite der
- * Push selbst, bei einem Aussetzer der gehaltene Stand (nordbahn_eil_halten). null, wenn
- * keiner bekannt ist.
- */
-function nb_eil_liste_stand(array $data)
-{
-    $iso = !empty($data['quellen']['nordbahn_ok']) ? ($data['received_at'] ?? '') : ($data['eilmeldungen_stand'] ?? '');
-
-    return nb_ts((string) $iso);
-}
-
-/**
- * Akut ist eine Eilmeldung, solange sie auf nordbahn.de steht, egal wie alt sie ist: Die
- * Nordbahn nimmt sie von der Seite, wenn sie erledigt ist. Das gilt, solange die Live-Liste
- * hoechstens NB_EIL_LISTE_GILT_S alt ist (bei Aussetzern haelt push.php den letzten Stand
- * so lange). Ist sie aelter oder unbekannt, zaehlt ersatzweise das Alter der Meldung
- * (NB_EIL_AKUT_S), damit nichts ewig stehen bleibt und nichts faelschlich aufgehoben wird.
+ * Akut ist eine Eilmeldung, solange sie juenger als vier Stunden ist und noch auf
+ * nordbahn.de steht. Hat die Nordbahn sie entfernt, gilt sie als erledigt. Konnte
+ * nordbahn.de beim letzten Abruf nicht gelesen werden, zaehlt nur das Alter.
  */
 function nb_eil_akut(array $data, array $it, $now = null)
 {
-    $now = $now ?? time();
-    $stand = nb_eil_liste_stand($data);
-    if ($stand !== null && $now - $stand <= NB_EIL_LISTE_GILT_S) {
-        return !empty($it['live']);
+    $ts = $it['stand'] ?? $it['ts'];
+    if ($ts < ($now ?? time()) - NB_EIL_AKUT_S) {
+        return false;
     }
 
-    return ($it['stand'] ?? $it['ts']) >= $now - NB_EIL_AKUT_S;
+    return !empty($it['live']) || empty($data['quellen']['nordbahn_ok']);
 }
 
 /** Karte 2: Eilmeldungen der Nordbahn, akut siehe nb_eil_akut(). */

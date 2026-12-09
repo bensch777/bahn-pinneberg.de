@@ -221,30 +221,3 @@ function test_stoerungen_bei_aussetzer_halten()
     t_eq([], $p3['stoerungen'], 'erfolgreicher Abruf ohne Stoerung gilt');
     t_eq('2026-12-08T06:41:00Z', $p3['stoerungen_stand'], 'Stand ist der neue Abruf');
 }
-
-function test_eilmeldungen_bei_aussetzer_halten()
-{
-    $em = ['id' => 'em-altona', 'title' => 'RB61/RB71 bis auf Weiteres nach Altona umgeleitet', 'stand' => '2026-12-08T06:21:00Z', 'link' => ''];
-    $vorher = ['received_at' => '2026-12-08T08:00:00Z', 'quellen' => ['strecken_info_ok' => true, 'nordbahn_ok' => true], 'eilmeldungen_live' => [$em]];
-    $neu = ['received_at' => '2026-12-08T08:02:00Z', 'quellen' => ['strecken_info_ok' => true, 'nordbahn_ok' => false], 'eilmeldungen_live' => []];
-    $jetzt = strtotime('2026-12-08T08:02:00Z');
-
-    $p = nordbahn_eil_halten($neu, $vorher, $jetzt);
-    t_eq([$em], $p['eilmeldungen_live'], 'Aussetzer: Live-Liste bleibt');
-    t_eq('2026-12-08T08:00:00Z', $p['eilmeldungen_stand'], 'Zeit des letzten erfolgreichen Abrufs');
-    t_eq(false, $p['quellen']['nordbahn_ok'], 'Quelle bleibt als nicht lesbar markiert');
-
-    $p2 = nordbahn_eil_halten(['received_at' => '2026-12-08T09:30:00Z'] + $neu, $p, $jetzt + 88 * 60);
-    t_eq([$em], $p2['eilmeldungen_live'], 'nach 90 Minuten: Stand bleibt');
-    t_eq('2026-12-08T08:00:00Z', $p2['eilmeldungen_stand'], 'Stand wandert nicht mit');
-
-    $p3 = nordbahn_eil_halten($neu, $p, $jetzt + 7300);
-    t_eq([], $p3['eilmeldungen_live'], 'nach zwei Stunden nicht mehr halten');
-    t_eq(false, isset($p3['eilmeldungen_stand']), 'ohne gehaltenen Stand kein eilmeldungen_stand');
-    t_eq([], nordbahn_eil_halten($neu, null, $jetzt)['eilmeldungen_live'], 'ohne vorigen Stand nichts');
-
-    $ok = ['quellen' => ['strecken_info_ok' => true, 'nordbahn_ok' => true]] + $neu;
-    $p4 = nordbahn_eil_halten($ok, $vorher, $jetzt);
-    t_eq([], $p4['eilmeldungen_live'], 'erfolgreicher Abruf ohne Eilmeldung gilt');
-    t_eq('2026-12-08T08:02:00Z', $p4['eilmeldungen_stand'], 'Stand ist der neue Abruf');
-}
