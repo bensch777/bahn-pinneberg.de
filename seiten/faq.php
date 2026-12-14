@@ -1,19 +1,40 @@
 <?php
 /**
- * Haeufige Fragen zum Nordbahn Monitor. Eigene Seite, aus Footer und Handy-Menue
+ * Haeufige Fragen zu Bahn-Pinneberg.de. Eigene Seite, aus Footer und Handy-Menue
  * verlinkt; die Fragen stehen zusaetzlich als FAQPage-JSON-LD im Head.
  */
 
 require __DIR__ . '/../inc/store.php';
 require_once __DIR__ . '/../inc/render.php';
 require __DIR__ . '/../inc/security.php';
+require_once __DIR__ . '/../inc/zuglog.php';
 nb_send_security_headers();
 
 define('SITE_URL', nordbahn_site_url());
 $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
+// Die ersten Fragen sind die, mit denen Pendler suchen. Die Zahlen kommen aus den
+// eigenen Daten (Zuglog ab Pinneberg, Logbuch der Stoerungen, 30 Tage) und fehlen,
+// solange die Beobachtung nicht reicht.
+$fFaq = zl_filter(['bhf' => 'AP']);
+$namen = array_column(NORDBAHN_BAHNHOEFE, 'name');
+$saetze = zl_kennzahlen_saetze($fFaq, null, nb_statistik(nordbahn_dataset()['stoerungen_verlauf'] ?? [], null, $fFaq['tage']));
 $faq = [
+    ['Wo sehe ich Zugausfälle und Verspätungen der Nordbahn im Kreis Pinneberg?',
+     'Auf der Startseite von Bahn-Pinneberg.de: oben die Lage mit aktiven Infrastrukturstörungen, Eilmeldungen der Nordbahn und wie viele der nächsten Züge betroffen sind, darunter die nächsten Züge der RB61, RB71 und RB60 ab dem eigenen Bahnhof mit Ausfällen, Teilausfällen und Verspätung in Minuten. Wählbar sind alle Halte von '
+     . implode(', ', array_slice($namen, 0, -1)) . ' und ' . $namen[count($namen) - 1]
+     . '. Die Abfahrten kommen jede Minute aus dem Stationsmonitor der Nordbahn, Störungen und Eilmeldungen alle zwei Minuten von strecken-info.de und nordbahn.de. Was in den letzten Wochen los war, steht unter „Meldungen“, wo die Züge gerade sind, zeigt die Live-Karte.'],
+];
+if ($saetze['zuege']) {
+    $faq[] = ['Wie pünktlich ist die Nordbahn im Kreis Pinneberg?',
+        $saetze['zuege'] . ' Gezählt wird jede Fahrt im Berufsverkehr (nach Hamburg 5–10 Uhr, zurück 15–20 Uhr) mit dem letzten Stand vor der Abfahrt. Die Statistikseite zeigt das für jeden Bahnhof, getrennt nach Richtung, mit den unzuverlässigsten und zuverlässigsten Zügen.'];
+}
+if ($saetze['strecke']) {
+    $faq[] = ['Was ist der häufigste Grund für Störungen auf der Strecke?',
+        $saetze['strecke'] . ' Das sind Störungen an der Strecke selbst (Signale, Weichen, Oberleitung, Personen im Gleis). Zugausfälle wegen Personal oder Fahrzeugen meldet die Nordbahn getrennt davon als Eilmeldung; beide stehen unter „Meldungen“.'];
+}
+$faq = array_merge($faq, [
     ['Was bedeutet „Nordbahn beeinträchtigt“ oder „Nordbahn gestört“?',
      'Die Karte zählt, wie viele der nächsten Züge in beide Richtungen betroffen sind: Zugausfälle, Umleitungen über Hamburg-Altona und Verspätungen ab zehn Minuten. Bis zu einem Viertel der Züge heißt „beeinträchtigt“, darüber „gestört“. Fahren RB61 und RB71 wegen Bauarbeiten laut Sonderfahrplan der Nordbahn nur ab und bis Altona, zählt das nicht als Umleitung: Die Karte zeigt dann gelb „Nordbahn fährt nach Baufahrplan“ mit dem Text des Sonderfahrplans, gezählt werden nur noch Ausfälle und Verspätungen.'],
     ['Kann ich einzelne Meldungen ausblenden?',
@@ -60,7 +81,7 @@ $faq = [
      'Ja, über den MCP-Server der Seite. In Claude unter Einstellungen → Connectors, in ChatGPT im Entwicklermodus unter Connectors einen eigenen Connector mit der Adresse https://bahn-pinneberg.de/mcp anlegen, eine Anmeldung braucht es nicht. Danach beantwortet der Assistent Fragen wie „Gibt es gerade Probleme zwischen Elmshorn und Hamburg?“ oder „Wann fährt der nächste Zug ab Tornesch?“ mit dem Stand von jetzt statt mit dem, was eine Suchmaschine irgendwann gesehen hat. Der Server kann nur lesen, er kennt die Lage, die Abfahrten und die Details einer Störung. Die ganze Anleitung steht unter „In Claude und ChatGPT“ (/mcp-hilfe/).'],
     ['Ist das eine offizielle Seite der Nordbahn?',
      'Nein. Bahn-Pinneberg.de ist ein privates Projekt ohne Verbindung zur NBE Nordbahn Eisenbahngesellschaft, Betreiber siehe Impressum. Verbindliche Auskünfte gibt es auf nordbahn.de.'],
-];
+]);
 $jsonLd = [
     '@context' => 'https://schema.org',
     '@type' => 'FAQPage',
@@ -68,8 +89,8 @@ $jsonLd = [
         return ['@type' => 'Question', 'name' => $qa[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $qa[1]]];
     }, $faq),
 ];
-$title = 'Häufige Fragen – Bahn-Pinneberg.de';
-$description = 'Wie Bahn-Pinneberg.de Störungen, Abfahrten und Eilmeldungen der RB60, RB61 und RB71 ermittelt, woher die Daten kommen und wie Benachrichtigungen funktionieren.';
+$title = 'Zugausfälle und Verspätungen der Nordbahn im Kreis Pinneberg – Häufige Fragen | Bahn-Pinneberg.de';
+$description = 'Wo du Zugausfälle und Verspätungen der RB61, RB71 und RB60 im Kreis Pinneberg siehst, wie pünktlich die Nordbahn im Berufsverkehr fährt, woher die Daten kommen und wie Benachrichtigungen funktionieren.';
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -108,7 +129,7 @@ $description = 'Wie Bahn-Pinneberg.de Störungen, Abfahrten und Eilmeldungen der
 	<div class="page-head">
 		<div>
 			<h1>H&auml;ufige Fragen</h1>
-			<p class="page-head__lead">Wie Bahn-Pinneberg.de funktioniert und woher die Daten kommen.</p>
+			<p class="page-head__lead">Zugausfälle und Verspätungen der Nordbahn im Kreis Pinneberg: wo du sie siehst, wie pünktlich die Züge fahren und woher die Daten kommen.</p>
 		</div>
 	</div>
 

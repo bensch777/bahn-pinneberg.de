@@ -5,6 +5,8 @@
  */
 
 require __DIR__ . '/../inc/store.php';
+require_once __DIR__ . '/../inc/render.php';
+require_once __DIR__ . '/../inc/zuglog.php';
 
 $site = nordbahn_site_url();
 $bahnhoefe = [];
@@ -20,6 +22,17 @@ echo "# Bahn-Pinneberg.de\n\n";
 echo "> Statusseite für Pendler auf den Nordbahn-Linien RB61 (Itzehoe – Hamburg Hbf), RB71 (Wrist – Hamburg Hbf) und RB60 (Itzehoe – Hamburg-Altona) zwischen Hamburg, Pinneberg, Elmshorn, Itzehoe und Wrist: aktive Infrastrukturstörungen, die nächsten Züge vom eigenen Bahnhof nach Hamburg und zurück (ab Pinneberg, Elmshorn, Glückstadt, Itzehoe und Wrist auch die RE6, RE7 und RE70 von DB Regio, die dort halten, siehe api/regio), Eilmeldungen der Nordbahn. Privates Projekt, keine offizielle Seite der Nordbahn (NBE Nordbahn Eisenbahngesellschaft).\n\n";
 echo "Die Daten werden alle zwei Minuten (Störungen, Eilmeldungen) bzw. jede Minute (Abfahrten) aktualisiert. Zeiten sind Ortszeit Europe/Berlin. Verbindliche Auskünfte gibt nur die Nordbahn.\n\n";
 
+echo "Für Pendler im Kreis Pinneberg (Pinneberg, Prisdorf, Tornesch, Elmshorn) und weiter bis Glückstadt, Itzehoe und Wrist beantwortet die Seite: Fällt mein Zug aus, wie viel Verspätung hat er, gibt es eine Störung auf der Strecke? Die S-Bahn S3 erscheint nur als Ausweichweg, wenn die Nordbahn ausfällt oder stark verspätet ist.\n\n";
+// Kennzahlen aus eigenen Daten (Zuglog, Logbuch der Stoerungen); fehlen, solange die Beobachtung nicht reicht
+$fLlms = zl_filter(['bhf' => 'AP']);
+$saetze = array_filter(zl_kennzahlen_saetze($fLlms, null, nb_statistik(nordbahn_dataset()['stoerungen_verlauf'] ?? [], null, $fLlms['tage'])));
+if ($saetze) {
+    echo "## Kennzahlen (Stand " . date('d.m.Y') . ")\n\n";
+    foreach ($saetze as $satz) {
+        echo "- " . $satz . "\n";
+    }
+    echo "- Details je Bahnhof, Richtung und Zug: " . $site . "/statistik/\n\n";
+}
 echo "## Aktuelle Lage als Text\n\n";
 echo "- [Lage als Markdown](" . $site . "/lage.md): Status, aktive Störungen, nächste Züge, letzte Eilmeldungen, zuletzt aufgehobene Störungen. Mit `?bhf=KÜRZEL` für einen anderen Heimatbahnhof, z. B. `" . $site . "/lage.md?bhf=AEL`.\n";
 echo "- Bahnhofskürzel: " . implode(', ', $bahnhoefe) . ". Hamburg: AH = Hamburg Hbf, ADF = Hamburg Dammtor, AA = Hamburg-Altona.\n\n";

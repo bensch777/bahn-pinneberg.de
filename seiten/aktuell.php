@@ -70,7 +70,7 @@ $titel = [
     'alle'       => 'Meldungen zur Nordbahn RB60/RB61/RB71 – Störungen, Eilmeldungen, Pendler',
     'aktiv'      => 'Aktive Meldungen zur Nordbahn RB60/RB61/RB71 – was gerade gilt',
     'stoerungen' => 'Infrastrukturstörungen RB60/RB61/RB71 – Archiv Hamburg, Pinneberg, Elmshorn, Itzehoe, Wrist',
-    'nordbahn'   => 'Eilmeldungen der Nordbahn – Archiv RB60/RB61/RB71 Hamburg, Pinneberg, Elmshorn, Itzehoe, Wrist',
+    'nordbahn'   => 'Eilmeldungen der Nordbahn – Zugausfälle RB60/RB61/RB71 aktuell und der letzten Wochen',
     'pendler'    => 'Pendlermeldungen zur Nordbahn RB60/RB61/RB71',
     'hvv'        => 'HVV-Meldungen zur S3 und zu den Hamburger Bahnhöfen',
 ][$zeige];
