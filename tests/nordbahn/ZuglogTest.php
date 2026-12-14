@@ -240,3 +240,20 @@ function test_zuglog_mehrere_bahnhoefe_in_einer_datei()
         unlink($f);
     }
 }
+
+function test_zuglog_kennzahlen_saetze()
+{
+    $f = zl_filter(['bhf' => 'AP']);
+    $k = ['quote' => 0.84, 'fahrten' => 1234, 'ausfall' => 37, 'spaet' => 160, 'tage_beobachtet' => 20];
+    $s = ['zeitraum' => ['n' => 9], 'ursachen' => [['name' => 'Signalstörung', 'n' => 4, 'dauer' => 0]]];
+    $saetze = zl_kennzahlen_saetze($f, $k, $s);
+    t_assert(strpos($saetze['zuege'], 'ab Pinneberg 84 % von 1.234 beobachteten Nordbahn-Zügen pünktlich') !== false, $saetze['zuege']);
+    t_assert(strpos($saetze['zuege'], '37 fielen ganz oder teilweise aus') !== false, $saetze['zuege']);
+    t_assert(strpos($saetze['strecke'], '9 Infrastrukturstörungen') !== false, $saetze['strecke']);
+    t_assert(strpos($saetze['strecke'], 'Häufigste Ursache: Signalstörung (4-mal).') !== false, $saetze['strecke']);
+
+    // Zu wenig beobachtet oder keine Störung: kein Satz statt einer erfundenen Zahl
+    $leer = zl_kennzahlen_saetze($f, ['tage_beobachtet' => 2] + $k, ['zeitraum' => ['n' => 0], 'ursachen' => []]);
+    t_eq(null, $leer['zuege'], 'zu wenig Tage');
+    t_eq(null, $leer['strecke'], 'keine Störung');
+}

@@ -59,7 +59,10 @@ if ($f['richtung'] !== 'hin') {
 $fensterText = 'Mo–Fr, ' . implode(', ', $fensterTeile);
 
 $zeitraumText = 'letzte ' . $f['tage'] . ' Tage';
-$title = 'Statistik Nordbahn RB60/RB61/RB71 – Pünktlichkeit und Störungen ab Pinneberg, Elmshorn, Itzehoe, Wrist';
+$title = 'Zugausfälle und Verspätungen der Nordbahn – Pünktlichkeit RB60/RB61/RB71 ab Pinneberg, Elmshorn, Itzehoe, Wrist';
+// Kennzahlen als ganzer Satz im Seitentext: den lesen Suchmaschinen und KI-Assistenten
+$saetze = zl_kennzahlen_saetze($f, $k ?? ['quote' => null], $stat);
+$kurzfazit = $f['ansicht'] === 'zuege' ? $saetze['zuege'] : $saetze['strecke'];
 $description = 'Wie pünktlich fahren RB60, RB61 und RB71 ab ' . $bhfName . '? Ausfälle, Verspätungen und Störungen der letzten '
     . $f['tage'] . ' Tage im Berufsverkehr, die unzuverlässigsten und zuverlässigsten Züge. Dazu ' . $sz['n'] . ' Infrastruktur-Störung'
     . ($sz['n'] === 1 ? '' : 'en') . ' auf der Strecke.';
@@ -128,6 +131,9 @@ function nb_filter_select($name, $label, array $optionen, $wert)
 			<p class="page-head__lead">Wie verl&auml;sslich das Pendeln im Berufsverkehr ist.</p>
 <?php else: ?>
 			<p class="page-head__lead">Wie oft die Strecke Hamburg &ndash; Elmshorn &ndash; Itzehoe / Wrist gest&ouml;rt ist.</p>
+<?php endif; ?>
+<?php if ($kurzfazit): ?>
+			<p class="page-head__fazit"><?= nb_e($kurzfazit) ?></p>
 <?php endif; ?>
 		</div>
 		<nav class="umschalter" aria-label="Ansicht">

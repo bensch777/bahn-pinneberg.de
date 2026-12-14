@@ -507,3 +507,44 @@ function zl_fahrt($station, $dir, $zug, $now = null, $frisch = false)
 
     return $cache['zuege'][(string) $zug] ?? null;
 }
+
+/* ---------- Kennzahlen in Saetzen (FAQ, Statistik, llms.txt) ---------- */
+
+/**
+ * Pünktlichkeit und häufigste Störungsursache als zitierfähige Sätze, allein aus
+ * eigenen Daten (Zuglog, Logbuch der Störungen). Suchmaschinen und KI-Assistenten
+ * lesen den Seitentext, nicht die Kacheln; deshalb stehen die Zahlen hier als
+ * ganze Sätze mit Zeitraum, Bahnhof und Messweise. Reicht die Beobachtung nicht
+ * (weniger als NB_ZUGLOG_MIN_TAGE Tage), fehlt der jeweilige Satz.
+ *
+ * @param array $f      Filter wie zl_filter() (bhf, betreiber, richtung, tage)
+ * @param array|null $k Kennzahlen aus zl_dashboard(), sonst werden sie geholt
+ * @param array|null $s Ergebnis von nb_statistik() für denselben Zeitraum
+ * @return array{zuege: ?string, strecke: ?string}
+ */
+function zl_kennzahlen_saetze(array $f, $k = null, $s = null)
+{
+    $k = $k ?? (zl_dashboard($f)['kennzahlen'] ?? null);
+    $bhf = NORDBAHN_BAHNHOEFE[$f['bhf']]['name'] ?? $f['bhf'];
+    $zeitraum = 'In den letzten ' . (int) $f['tage'] . ' Tagen';
+    $zuege = null;
+    if ($k && $k['quote'] !== null && $k['tage_beobachtet'] >= NB_ZUGLOG_MIN_TAGE) {
+        $richtung = ['hin' => ' Richtung Hamburg', 'rueck' => ' auf dem Rückweg', 'beide' => ''][$f['richtung']] ?? '';
+        $wer = $f['betreiber'] === 'db' ? 'DB-Regio-Zügen' : 'Nordbahn-Zügen';
+        $zuege = $zeitraum . ' waren im Berufsverkehr (Mo–Fr) ab ' . $bhf . $richtung . ' ' . nb_prozent($k['quote'])
+            . ' von ' . number_format((int) $k['fahrten'], 0, ',', '.') . ' beobachteten ' . $wer . ' pünktlich (unter ' . NB_ZUG_SPAET . ' Minuten Verspätung). '
+            . (int) $k['ausfall'] . ' fielen ganz oder teilweise aus, ' . (int) $k['spaet'] . ' kamen ' . NB_ZUG_SPAET . ' Minuten oder mehr zu spät.';
+    }
+    $strecke = null;
+    if ($s && $s['zeitraum']['n'] > 0) {
+        $n = (int) $s['zeitraum']['n'];
+        $strecke = $zeitraum . ' meldete DB InfraGO ' . $n . ' Infrastrukturstörung' . ($n === 1 ? '' : 'en')
+            . ' auf der Strecke Hamburg – Elmshorn – Itzehoe/Wrist.';
+        $top = $s['ursachen'][0] ?? null;
+        if ($top && $top['n'] > 1) {
+            $strecke .= ' Häufigste Ursache: ' . $top['name'] . ' (' . (int) $top['n'] . '-mal).';
+        }
+    }
+
+    return ['zuege' => $zuege, 'strecke' => $strecke];
+}
