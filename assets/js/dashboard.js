@@ -1472,13 +1472,48 @@
 		});
 	}
 
+	/**
+	 * Wie bei den Abfahrten (abfLetzterLesen): der letzte Stand von api/regio fuer einen
+	 * Bahnhof im localStorage, hoechstens 15 Minuten alt. Ohne ihn fehlten die RE-Zuege im
+	 * gemerkten Stand, bis api/regio antwortet, oft genau der naechste Zug.
+	 */
+	var REGIO_LETZTER_KEY = 'nordbahn.regio.letzter';
+	function regioLetzterLesen(heimat) {
+		try {
+			var g = JSON.parse(localStorage.getItem(REGIO_LETZTER_KEY) || 'null');
+			if (!g || g.heimat !== heimat || !g.daten || !g.daten.richtungen) return null;
+			var alter = Date.now() - Date.parse(g.daten.fetched_at);
+			return alter >= 0 && alter < ABF_LETZTER_MAX ? g.daten : null;
+		} catch (e) { return null; }
+	}
+
 	function refreshRegio() {
 		if (!regioMoeglich() || document.hidden || !window.fetch) return Promise.resolve();
 		var heimat = tafelState.id;
-		return holen(urls.regio + '?bhf=' + encodeURIComponent(heimat), { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
-			.then(function (res) { return res.json(); })
-			.then(function (result) {
+		var url = urls.regio + '?bhf=' + encodeURIComponent(heimat);
+		// Noch kein Stand fuer diesen Bahnhof: den gemerkten nehmen, die naechste Tafel mischt ihn ein
+		if (regioState.heimat !== heimat || !regioState.last) {
+			var letzter = regioLetzterLesen(heimat);
+			if (letzter) { regioState.last = letzter; regioState.heimat = heimat; }
+		}
+		var v = window.nbRegioVorab;
+		window.nbRegioVorab = null;
+		var abruf;
+		if (v && v.url === url && v.p) {
+			var timer;
+			var abbruch = new Promise(function (resolve, reject) { timer = setTimeout(function () { reject(new Error('timeout')); }, TIMEOUT_MS); });
+			abruf = Promise.race([v.p, abbruch]).then(function (res) { clearTimeout(timer); return res; }, function (e) { clearTimeout(timer); throw e; });
+		} else {
+			abruf = holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } });
+		}
+		return abruf
+			.then(function (res) { var alt = ausCache(res); return res.json().then(function (r) { return { r: r, alt: alt }; }); })
+			.then(function (a) {
+				var result = a.r;
 				if (heimat !== tafelState.id || !regioMoeglich()) return;
+				if (result && result.ok && result.richtungen && !a.alt) {
+					try { localStorage.setItem(REGIO_LETZTER_KEY, JSON.stringify({ heimat: heimat, daten: result })); } catch (e) { /* egal */ }
+				}
 				// Ein alter Stand (ok=false) bleibt stehen, solange er Zeilen hat; die Zeiten filtert mischeRegio
 				regioState.last = result && result.richtungen ? result : null;
 				regioState.heimat = heimat;

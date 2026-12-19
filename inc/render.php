@@ -1299,9 +1299,9 @@ function nb_abfahrten_vorab($heimat, $maxAlter = 180, $now = null)
  * Bahnhof und Strecke liest es wie dashboard.js (routeLesen, initHeimat) aus dem
  * localStorage; dashboard.js uebernimmt den Abruf nur, wenn die Adresse genau passt.
  * Fuer $eingebettet (die Abfahrten stecken schon im HTML, nb_abfahrten_vorab) fragt
- * es gar nicht.
+ * es gar nicht. Fuer Bahnhoefe in $regio (GF_REGIO_HEIMAT) startet es auch api/regio.
  */
-function nb_abfahrten_vorab_head($root, $heimatDefault, $eingebettet)
+function nb_abfahrten_vorab_head($root, $heimatDefault, $eingebettet, array $regio = [])
 {
     $js = '(function(){try{'
         // Bis 2026-12-19 war Prisdorf die Vorgabe: wer schon vorher da war (nordbahn.besuche, setzt
@@ -1312,6 +1312,9 @@ function nb_abfahrten_vorab_head($root, $heimatDefault, $eingebettet)
         . 'var l=s.getItem("nordbahn.heimat")||' . json_encode((string) $heimatDefault) . ',o="",'
         . 'r=JSON.parse(s.getItem("nordbahn.route")||"null");'
         . 'if(r&&r.l&&r.tag===new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Berlin"})){l=String(r.l);o=/^(HH|AH|ADF|AA)$/.test(r.o)?"":String(r.o||"")}'
+        // DB Regio (api/regio) fuer Bahnhoefe mit RE gleich mit, sonst fehlen die RE-Zuege kurz
+        . 'if(!o&&' . json_encode(array_values($regio)) . '.indexOf(l)>=0){var g=new URL(' . json_encode($root . 'api/regio') . '+"?bhf="+encodeURIComponent(l),document.baseURI).href,'
+        . 'q=fetch(g,{cache:"no-cache",headers:{Accept:"application/json"}});q.catch(function(){});window.nbRegioVorab={url:g,p:q}}'
         . 'if(!o&&l===' . json_encode((string) $eingebettet) . ')return;'
         . 'var u=new URL(' . json_encode($root . 'api/abfahrten') . '+"?bhf="+encodeURIComponent(l)+(o?"&nach="+encodeURIComponent(o):""),document.baseURI).href;'
         . 'var p=fetch(u,{cache:"no-cache",headers:{Accept:"application/json"}});p.catch(function(){});'
