@@ -1218,6 +1218,69 @@ function nb_richtung_jetzt($now = null)
     return (int) (new DateTime('@' . ($now ?? time())))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('G') >= 12 ? 'rueck' : 'hin';
 }
 
+/**
+ * Versionsstempel fuer Scripts und Stylesheet: der juengste Stand aller Dateien unter
+ * assets/js und assets/css. Die Dateien duerfen ein Jahr im Browser-Cache bleiben
+ * (.htaccess), deshalb muss sich die Adresse bei jeder Aenderung an irgendeiner davon
+ * aendern, nicht nur bei dashboard.js.
+ */
+function nb_asset_version()
+{
+    static $v = null;
+    if ($v === null) {
+        $v = 0;
+        foreach (array_merge(glob(__DIR__ . '/../assets/js/*.js') ?: [], glob(__DIR__ . '/../assets/css/*.css') ?: []) as $f) {
+            $v = max($v, (int) @filemtime($f));
+        }
+    }
+
+    return $v;
+}
+
+/**
+ * Abfahrten eines Heimatbahnhofs aus dem Cache von api/abfahrten zum Einbetten in die
+ * Startseite, ohne den Stationsmonitor zu fragen: nur ein brauchbarer Stand, der
+ * hoechstens $maxAlter Sekunden alt ist (ABF_STALE_TTL, so lange liefert auch der
+ * Endpunkt ihn sofort aus). Sonst null, dann holt das Script die Abfahrten selbst.
+ * Dateiname wie abf_cache_datei() in api/abfahrten.php (Test prueft das).
+ */
+function nb_abfahrten_vorab($heimat, $maxAlter = 180, $now = null)
+{
+    $c = nordbahn_read_json(NORDBAHN_CACHE_DIR . '/abfahrten-' . $heimat . '.json');
+    if (!is_array($c) || empty($c['ok']) || empty($c['fetched_at']) || empty($c['richtungen'])) {
+        return null;
+    }
+    $t = strtotime((string) $c['fetched_at']);
+    $alter = ($now ?? time()) - (int) $t;
+    if ($t === false || $alter < 0 || $alter >= $maxAlter) {
+        return null;
+    }
+
+    return $c;
+}
+
+/**
+ * Inline-Script fuer den Kopf der Startseite: startet den Abruf der Abfahrten sofort,
+ * waehrend Stylesheet und Scripts noch laden, statt erst wenn dashboard.js laeuft.
+ * Bahnhof und Strecke liest es wie dashboard.js (routeLesen, initHeimat) aus dem
+ * localStorage; dashboard.js uebernimmt den Abruf nur, wenn die Adresse genau passt.
+ * Fuer $eingebettet (die Abfahrten stecken schon im HTML, nb_abfahrten_vorab) fragt
+ * es gar nicht.
+ */
+function nb_abfahrten_vorab_head($root, $heimatDefault, $eingebettet)
+{
+    $js = '(function(){try{if(!window.fetch||!window.Promise||!window.URL)return;'
+        . 'var s=localStorage,l=s.getItem("nordbahn.heimat")||' . json_encode((string) $heimatDefault) . ',o="",'
+        . 'r=JSON.parse(s.getItem("nordbahn.route")||"null");'
+        . 'if(r&&r.l&&r.tag===new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Berlin"})){l=String(r.l);o=/^(HH|AH|ADF|AA)$/.test(r.o)?"":String(r.o||"")}'
+        . 'if(!o&&l===' . json_encode((string) $eingebettet) . ')return;'
+        . 'var u=new URL(' . json_encode($root . 'api/abfahrten') . '+"?bhf="+encodeURIComponent(l)+(o?"&nach="+encodeURIComponent(o):""),document.baseURI).href;'
+        . 'var p=fetch(u,{cache:"no-cache",headers:{Accept:"application/json"}});p.catch(function(){});'
+        . 'window.nbAbfVorab={url:u,p:p}}catch(e){}})();';
+
+    return '<script nonce="' . nb_e(nb_csp_nonce()) . '">' . $js . '</script>';
+}
+
 /** Haus-Symbol fuer "Mein Bahnhof" (Routenleiste, Chip, Auswahl). */
 function nb_route_haus()
 {

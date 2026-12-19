@@ -906,3 +906,35 @@ function test_statistik_url_und_verlauf()
     t_contains('<span class="top__weg">ab Hamburg Hbf</span><span class="top__info">5× zu spät · 2× Ausfall</span></span><span class="top__quote top__quote--schlecht">65 %<small>pünktlich</small></span>', $top, 'Rangliste');
     t_eq('87 %', nb_prozent(0.866), 'Prozent');
 }
+
+function test_abfahrten_vorab_nur_frischer_brauchbarer_stand()
+{
+    t_reset();
+    t_eq(NORDBAHN_CACHE_DIR . '/abfahrten-APD.json', abf_cache_datei('APD'), 'nb_abfahrten_vorab liest dieselbe Datei wie abf_cached');
+    $now = time();
+    $stand = ['ok' => true, 'fetched_at' => date('c', $now - 30), 'heimat' => ['id' => 'APD', 'name' => 'Prisdorf'], 'richtungen' => ['hin' => [['zug' => '1']], 'rueck' => []]];
+    nordbahn_write_json(abf_cache_datei('APD'), $stand);
+    t_eq('APD', nb_abfahrten_vorab('APD', 180, $now)['heimat']['id'] ?? null, 'frischer Stand wird eingebettet');
+    t_eq(null, nb_abfahrten_vorab('APD', 180, $now + 200), 'zu alter Stand nicht');
+    nordbahn_write_json(abf_cache_datei('APD'), ['ok' => false] + $stand);
+    t_eq(null, nb_abfahrten_vorab('APD', 180, $now), 'Fehlerstand nicht');
+    t_eq(null, nb_abfahrten_vorab('AEL', 180, $now), 'ohne Cache nicht');
+}
+
+function test_abfahrten_vorab_head_startet_abruf_ausser_fuer_eingebettet()
+{
+    $html = nb_abfahrten_vorab_head('./', 'APD', 'APD');
+    t_contains('nonce="', $html, 'Inline-Script traegt die CSP-Nonce');
+    t_contains('window.nbAbfVorab', $html, 'merkt den Abruf fuer dashboard.js');
+    t_contains('l==="APD")return', $html, 'fragt nicht, wenn die Abfahrten schon im HTML stecken');
+    t_contains('l===""', nb_abfahrten_vorab_head('./', 'APD', ''), 'ohne eingebetteten Stand fragt es immer');
+}
+
+function test_asset_version_umfasst_alle_scripts()
+{
+    $max = 0;
+    foreach (glob(__DIR__ . '/../../assets/js/*.js') as $f) {
+        $max = max($max, filemtime($f));
+    }
+    t_assert(nb_asset_version() >= $max, 'Versionsstempel aendert sich mit jedem Script (Scripts bleiben ein Jahr im Cache)');
+}

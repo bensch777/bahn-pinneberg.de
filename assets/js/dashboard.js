@@ -1808,6 +1808,52 @@
 		if (chip) chip.addEventListener('click', function () { routeZurueck(); track('Strecke zurück', {}); });
 	}
 
+	/**
+	 * Erster Stand der Abfahrten ohne eigenen Abruf: entweder hat das Inline-Script im Kopf
+	 * (nb_abfahrten_vorab_head) den Abruf schon gestartet, waehrend die Scripts luden, oder
+	 * die Startseite hat die Abfahrten des Standardbahnhofs aus dem Cache gleich ins HTML
+	 * gelegt (#abfahrten-vorab). Gilt nur einmal und nur fuer genau diese Adresse.
+	 */
+	var abfVorab = null;
+	function abfVorabLesen() {
+		var v = window.nbAbfVorab;
+		window.nbAbfVorab = null;
+		abfVorab = { abruf: v && v.url && v.p ? v : null, html: null };
+		var el = document.getElementById('abfahrten-vorab');
+		if (!el) return;
+		try {
+			var d = JSON.parse(el.textContent);
+			var alter = Date.now() - Date.parse(d.fetched_at);
+			// HTML aus dem Offline-Cache kann alt sein: dann lieber selbst fragen
+			if (d && d.ok && d.heimat && d.heimat.id && alter > -60000 && alter < 180000) {
+				abfVorab.html = { url: urls.abfahrten + '?bhf=' + encodeURIComponent(d.heimat.id), daten: d, alter: alter };
+			}
+		} catch (e) { /* dann eben ein normaler Abruf */ }
+	}
+
+	function abfAntwort(res) {
+		var alt = ausCache(res);
+		return res.json().then(function (result) { return { result: result, alt: alt }; });
+	}
+
+	function abfHolen(url) {
+		var vorab = abfVorab || {};
+		abfVorab = null;
+		var v = vorab.html;
+		if (v && v.url === url) {
+			// Stand aus dem HTML sofort zeigen; ist er aelter als eine Minute, gleich nachfragen
+			if (v.alter >= 60000) setTimeout(refreshDepartures, 0);
+			return Promise.resolve({ result: v.daten, alt: false });
+		}
+		v = vorab.abruf;
+		if (v && v.url === url) {
+			var timer;
+			var abbruch = new Promise(function (resolve, reject) { timer = setTimeout(function () { reject(new Error('timeout')); }, TIMEOUT_MS); });
+			return Promise.race([v.p, abbruch]).then(function (res) { clearTimeout(timer); return abfAntwort(res); }, function (e) { clearTimeout(timer); throw e; });
+		}
+		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } }).then(abfAntwort);
+	}
+
 	function refreshDepartures() {
 		var section = document.getElementById('abfahrten');
 		if (!section || document.hidden || !window.fetch) return Promise.resolve();
@@ -1815,10 +1861,9 @@
 		var url = urls.abfahrten + '?bhf=' + encodeURIComponent(bhf) + (nach ? '&nach=' + encodeURIComponent(nach) : '');
 		refreshRegio();
 		var nr = ++departuresState.abruf;
-		var alt = false;
-		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } })
-			.then(function (res) { alt = ausCache(res); return res.json(); })
-			.then(function (result) {
+		return abfHolen(url)
+			.then(function (antwort) {
+				var result = antwort.result, alt = antwort.alt;
 				// inzwischen umgestellt oder neuer Abruf unterwegs: Antwort ist veraltet
 				if (bhf !== routeState.l || nach !== (istStrecke() ? routeState.o : '') || nr !== departuresState.abruf) return;
 				offline = alt;
@@ -2959,6 +3004,7 @@
 		document.documentElement.classList.add('js');
 		resolveUrls();
 		if (document.body.getAttribute('data-seite') === 'einstellungen') { bootEinstellungen(); return; }
+		abfVorabLesen();
 		var raw = document.getElementById('nordbahn-data');
 		var data = {};
 		try { data = JSON.parse(raw.textContent); } catch (e) { data = {}; }
