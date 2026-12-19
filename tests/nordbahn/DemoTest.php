@@ -28,7 +28,7 @@ function test_demo_daten_fuellen_den_cache()
         $data = $lesen('data.json');
         t_eq(1, count($data['stoerungen'] ?? []), 'stoerung: eine laufende Infrastrukturstoerung');
         t_eq(1, count($data['eilmeldungen_live'] ?? []), 'stoerung: eine Eilmeldung auf nordbahn.de');
-        $abf = $lesen('abfahrten-' . NORDBAHN_HEIMAT_DEFAULT . '.json');
+        $abf = $lesen('abfahrten-APD.json');
         t_eq(true, $abf['ok'] ?? null, 'Abfahrten des Vorgabe-Bahnhofs');
         $hin = $abf['richtungen']['hin'];
         $rueck = $abf['richtungen']['rueck'];
@@ -52,7 +52,7 @@ function test_demo_daten_fuellen_den_cache()
         }
 
         t_demo_fuellen('ruhig', $dir);
-        $abf = $lesen('abfahrten-' . NORDBAHN_HEIMAT_DEFAULT . '.json');
+        $abf = $lesen('abfahrten-APD.json');
         t_eq('ok', nb_status_betrieb($abf)['level'], 'ruhig: Nordbahn planmaessig');
         t_eq([], $lesen('data.json')['stoerungen'], 'ruhig: keine Stoerung');
         t_eq(1, count(nb_ausblick($lesen('data.json'), $jetzt)), 'ruhig: ein Sonderfahrplan im Ausblick');
@@ -61,7 +61,7 @@ function test_demo_daten_fuellen_den_cache()
         t_demo_fuellen('bau', $dir);
         $data = $lesen('data.json');
         t_assert(nb_baufahrplan($data, $jetzt) !== null, 'bau: Baufahrplan ab/bis Altona gilt');
-        $abf = $lesen('abfahrten-' . NORDBAHN_HEIMAT_DEFAULT . '.json');
+        $abf = $lesen('abfahrten-APD.json');
         t_eq('Nordbahn fährt nach Baufahrplan', nb_status_betrieb($abf, nb_baufahrplan($data, $jetzt))['title'], 'bau: Lagekarte nennt den Baufahrplan');
 
         t_demo_fuellen('leicht', $dir);

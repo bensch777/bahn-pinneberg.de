@@ -42,7 +42,7 @@ function test_mcp_initialize_und_tools_list()
 
 function test_mcp_bahnhof_aus_name_oder_kuerzel()
 {
-    t_eq('APD', nb_mcp_bahnhof(''), 'Vorgabe');
+    t_eq('AP', nb_mcp_bahnhof(''), 'Vorgabe');
     t_eq('AEL', nb_mcp_bahnhof('ael'), 'Kuerzel klein');
     t_eq('AEL', nb_mcp_bahnhof('Elmshorn'), 'Name');
     t_eq('AGST', nb_mcp_bahnhof('Glueckstadt'), 'ue fuer ü');
@@ -67,7 +67,7 @@ function test_mcp_lage_und_abfahrten()
     t_contains('Abgerufen am 15.10.2026 um 10:00 Uhr (Ortszeit Hamburg).', $lage['content'][0]['text'], 'absolute Zeit');
 
     $text = t_mcp_rpc('tools/call', ['name' => 'abfahrten', 'arguments' => ['richtung' => 'hamburg']], $q)['result']['content'][0]['text'];
-    t_contains("## Prisdorf → Hamburg\n\n- 10:13 Uhr (+4 min): RB71 nach Hamburg Hbf. Gleis 2.", $text, 'Hinrichtung');
+    t_contains("## Pinneberg → Hamburg\n\n- 10:13 Uhr (+4 min): RB71 nach Hamburg Hbf. Gleis 2.", $text, 'Hinrichtung');
     t_eq(false, strpos($text, 'Itzehoe') !== false, 'ohne Rueckrichtung');
     $beide = t_mcp_rpc('tools/call', ['name' => 'abfahrten', 'arguments' => []], $q)['result']['content'][0]['text'];
     t_contains('- 10:20 Uhr ab Hbf: RB61 nach Itzehoe fällt aus.', $beide, 'Ausfall in der Rueckrichtung');
@@ -75,7 +75,7 @@ function test_mcp_lage_und_abfahrten()
     $ohne = t_mcp_rpc('tools/call', ['name' => 'abfahrten', 'arguments' => []], t_mcp_quellen([], ['ok' => false]))['result'];
     t_eq(true, $ohne['isError'], 'ohne Tafel ein Fehler');
     $lageOhne = t_mcp_rpc('tools/call', ['name' => 'lage'], t_mcp_quellen([], ['ok' => false]))['result']['content'][0]['text'];
-    t_contains('- Nordbahn ab Prisdorf: keine aktuellen Abfahrtsdaten, Stationsmonitor der Nordbahn gerade nicht erreichbar', $lageOhne, 'kein "Lade Nordbahn" im Text');
+    t_contains('- Nordbahn ab Pinneberg: keine aktuellen Abfahrtsdaten, Stationsmonitor der Nordbahn gerade nicht erreichbar', $lageOhne, 'kein "Lade Nordbahn" im Text');
     t_eq(false, strpos($lageOhne, 'Lade Nordbahn') !== false, 'Ladehinweis nur auf der Seite');
 }
 

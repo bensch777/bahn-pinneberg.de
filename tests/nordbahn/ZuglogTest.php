@@ -87,9 +87,9 @@ function test_zuglog_vorher_und_richtungen()
 
 function test_zuglog_filter()
 {
-    t_eq(['bhf' => 'APD', 'betreiber' => 'nordbahn', 'richtung' => 'beide', 'tage' => 30], zl_filter([]), 'Vorgaben');
+    t_eq(['bhf' => 'AP', 'betreiber' => 'nordbahn', 'richtung' => 'beide', 'tage' => 30], zl_filter([]), 'Vorgaben');
     t_eq(['bhf' => 'AEL', 'betreiber' => 'nordbahn', 'richtung' => 'hin', 'tage' => 7], zl_filter(['bhf' => 'ael', 'richtung' => 'hin', 'tage' => '7', 'zeit' => 'morgens']), 'gueltige Werte, alte Parameter ignoriert');
-    t_eq(['bhf' => 'APD', 'betreiber' => 'nordbahn', 'richtung' => 'beide', 'tage' => 30], zl_filter(['bhf' => 'XYZ', 'richtung' => 'quer', 'tage' => '999']), 'Unsinn faellt auf Vorgaben');
+    t_eq(['bhf' => 'AP', 'betreiber' => 'nordbahn', 'richtung' => 'beide', 'tage' => 30], zl_filter(['bhf' => 'XYZ', 'richtung' => 'quer', 'tage' => '999']), 'Unsinn faellt auf Vorgaben');
 }
 
 function test_zuglog_dashboard()
@@ -105,7 +105,7 @@ function test_zuglog_dashboard()
                          'AEL|hin|5' => $e('5', 'AEL', 'hin', '07:10', 0)],
         '2026-10-16' => ['APD|hin|1' => $e('1', 'APD', 'hin', '07:00', 2, ['teil' => 'endet'])],
     ];
-    $d = zl_dashboard_rechnen($logs, zl_filter(['tage' => '7']), $now);
+    $d = zl_dashboard_rechnen($logs, zl_filter(['tage' => '7', 'bhf' => 'APD']), $now);
     $k = $d['kennzahlen'];
     t_eq([4, 2, 0, 2, 1], [$k['fahrten'], $k['puenktlich'], $k['spaet'], $k['ausfall'], $k['teil']], 'nur Pendelfenster an Werktagen: ohne Sonntag, ohne 12 Uhr, ohne Elmshorn');
     t_eq(round((0 + 0 + 2) / 3, 1), $k['schnitt'], 'Schnitt ohne ganz ausgefallene Fahrt');
@@ -137,7 +137,7 @@ function test_zuglog_ranglisten()
             $logs[$tag]['APD|hin|9'] = $e('9', '08:10', 20, true);
         }
     }
-    $top = zl_dashboard_rechnen($logs, zl_filter(['tage' => '14']), $now)['top'];
+    $top = zl_dashboard_rechnen($logs, zl_filter(['tage' => '14', 'bhf' => 'APD']), $now)['top'];
     t_eq(5, $top['min'], 'Mindestzahl: halb so oft wie der haeufigste Zug, wenigstens fuenf');
     t_eq(['1', '2'], array_column($top['unzuverlaessig'], 'zug'), 'unzuverlaessig: schlechteste Quote zuerst, seltener Zug fehlt');
     t_eq([0.5, 5, 0], [$top['unzuverlaessig'][0]['quote'], $top['unzuverlaessig'][0]['spaet'], $top['unzuverlaessig'][0]['ausfall']], 'Kennzahlen je Zug');

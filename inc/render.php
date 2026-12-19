@@ -1269,8 +1269,13 @@ function nb_abfahrten_vorab($heimat, $maxAlter = 180, $now = null)
  */
 function nb_abfahrten_vorab_head($root, $heimatDefault, $eingebettet)
 {
-    $js = '(function(){try{if(!window.fetch||!window.Promise||!window.URL)return;'
-        . 'var s=localStorage,l=s.getItem("nordbahn.heimat")||' . json_encode((string) $heimatDefault) . ',o="",'
+    $js = '(function(){try{'
+        // Bis 2026-12-19 war Prisdorf die Vorgabe: wer schon vorher da war (nordbahn.besuche, setzt
+        // app-hinweis.js erst nach diesem Script) und nie einen Bahnhof gewaehlt hat, behaelt Prisdorf.
+        // Wer neu kommt, bekommt die Marke nordbahn.neu und bleibt bei der Vorgabe.
+        . 'var s=localStorage;if(!s.getItem("nordbahn.heimat")){if(s.getItem("nordbahn.besuche")&&!s.getItem("nordbahn.neu"))s.setItem("nordbahn.heimat","APD");else s.setItem("nordbahn.neu","1")}'
+        . 'if(!window.fetch||!window.Promise||!window.URL)return;'
+        . 'var l=s.getItem("nordbahn.heimat")||' . json_encode((string) $heimatDefault) . ',o="",'
         . 'r=JSON.parse(s.getItem("nordbahn.route")||"null");'
         . 'if(r&&r.l&&r.tag===new Date().toLocaleDateString("en-CA",{timeZone:"Europe/Berlin"})){l=String(r.l);o=/^(HH|AH|ADF|AA)$/.test(r.o)?"":String(r.o||"")}'
         . 'if(!o&&l===' . json_encode((string) $eingebettet) . ')return;'
