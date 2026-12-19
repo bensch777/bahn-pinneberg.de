@@ -1854,12 +1854,45 @@
 		return holen(url, { cache: 'no-cache', headers: { 'Accept': 'application/json' } }).then(abfAntwort);
 	}
 
+	/**
+	 * Letzter Stand der Abfahrten im localStorage, je Adresse genau einer (nur der zuletzt
+	 * gezeigten). Beim Oeffnen stehen die Zuege damit sofort da, waehrend der frische Stand
+	 * noch unterwegs ist; er ersetzt sie Sekundenbruchteile spaeter. Hoechstens
+	 * ABF_LETZTER_MAX alt, schon abgefahrene Zuege fallen vorher raus.
+	 */
+	var ABF_LETZTER_KEY = 'nordbahn.abfahrten.letzter';
+	var ABF_LETZTER_MAX = 15 * 60 * 1000;
+	function abfLetzterMerken(url, result) {
+		try { localStorage.setItem(ABF_LETZTER_KEY, JSON.stringify({ url: url, daten: result })); } catch (e) { /* voll oder privat: egal */ }
+	}
+	function abfLetzterLesen(url) {
+		try {
+			var g = JSON.parse(localStorage.getItem(ABF_LETZTER_KEY) || 'null');
+			if (!g || g.url !== url || !g.daten || !g.daten.ok || !g.daten.richtungen) return null;
+			var alter = Date.now() - Date.parse(g.daten.fetched_at);
+			if (!(alter >= 0 && alter < ABF_LETZTER_MAX)) return null;
+			var d = g.daten, jetzt = Date.now();
+			Object.keys(d.richtungen).forEach(function (k) {
+				d.richtungen[k] = (d.richtungen[k] || []).filter(function (z) {
+					var t = Date.parse(z.zeit || z.zeit_plan || '');
+					return isNaN(t) || t > jetzt - (z.ausfall ? 5 * 60000 : 60000);
+				});
+			});
+			return d;
+		} catch (e) { return null; }
+	}
+
 	function refreshDepartures() {
 		var section = document.getElementById('abfahrten');
 		if (!section || document.hidden || !window.fetch) return Promise.resolve();
 		var bhf = routeState.l, nach = istStrecke() ? routeState.o : '';
 		var url = urls.abfahrten + '?bhf=' + encodeURIComponent(bhf) + (nach ? '&nach=' + encodeURIComponent(nach) : '');
 		refreshRegio();
+		// Noch nichts zu sehen und kein Stand im HTML: den gemerkten zeigen, bis der frische da ist
+		if (!departuresState.last && !(abfVorab && abfVorab.html && abfVorab.html.url === url)) {
+			var letzter = abfLetzterLesen(url);
+			if (letzter) { departuresState.last = letzter; renderDepartures(letzter); }
+		}
 		var nr = ++departuresState.abruf;
 		return abfHolen(url)
 			.then(function (antwort) {
@@ -1868,6 +1901,7 @@
 				if (bhf !== routeState.l || nach !== (istStrecke() ? routeState.o : '') || nr !== departuresState.abruf) return;
 				offline = alt;
 				if (alt && result) result.ok = false;
+				if (result && result.ok && !alt) abfLetzterMerken(url, result);
 				departuresState.last = result;
 				renderDepartures(result);
 				wegAnwenden(); // laedt bei Ausfall oder grosser Verspaetung zum Melden ein
