@@ -14,6 +14,9 @@ $root = '../';
 $assetVersion = (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css');
 
 $changelog = [
+    ['2026-12-19', [
+        ['Züge sofort da', 'Beim Öffnen der Startseite stand bisher erst einen Moment lang nur ein Platzhalter, die Abfahrten kamen nach gut einer Sekunde. Jetzt bringt die Seite die Züge ab Prisdorf gleich mit, für jeden anderen Bahnhof und jede Strecke startet die Abfrage, während die Seite noch lädt. Außerdem kommen die Scripts gepackt und bleiben im Browser gespeichert, beim ersten Besuch ist das knapp ein Drittel der bisherigen Datenmenge. Wer die Seite öfter öffnet, sieht die Züge damit fast ohne Wartezeit.'],
+    ]],
     ['2026-12-14', [
         ['Pünktlichkeit in einem Satz', 'Die Statistik zeigt über den Kacheln jetzt einen Satz mit den wichtigsten Zahlen, zum Beispiel wie viel Prozent der Züge ab deinem Bahnhof in den letzten 30 Tagen pünktlich waren und wie viele ausgefallen sind. Die häufigen Fragen beginnen mit dem, was Pendler am häufigsten wissen wollen: wo man Ausfälle und Verspätungen sieht, wie pünktlich die Nordbahn fährt und was die Strecke am häufigsten stört. Alle Zahlen kommen aus den eigenen Beobachtungen der Seite.'],
     ]],

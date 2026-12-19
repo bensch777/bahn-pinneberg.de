@@ -144,7 +144,7 @@ $hier = nb_chronik_url('./', $zeige);
 
 <?php $current = 'aktuell'; require __DIR__ . '/../inc/footer.php'; ?>
 <?php if ($pendlerAn): ?>
-<script src="<?= $root ?>assets/js/pendler.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/pendler.js') ?>" defer></script>
+<script src="<?= $root ?>assets/js/pendler.js?v=<?= nb_asset_version() ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

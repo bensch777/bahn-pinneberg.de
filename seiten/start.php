@@ -90,7 +90,12 @@ $ogImage = SITE_URL . '/assets/og/' . nb_overall_level($ogCards) . '.png';
 
 // Versionsstempel an Script und Stylesheet, damit Browser nach einem Deploy nicht
 // mit altem JavaScript gegen die neue API laufen.
-$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/js/dashboard.js'), (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/pendler.js'));
+$assetVersion = nb_asset_version();
+
+// Abfahrten des Standardbahnhofs aus dem Cache gleich mitschicken: wer nichts umgestellt
+// hat, sieht die Zuege, sobald dashboard.js laeuft, ohne auf einen Abruf zu warten.
+$abfVorab = nb_abfahrten_vorab($heimat);
+$abfVorabJson = $abfVorab !== null ? json_encode($abfVorab, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) : false;
 
 $stoerungSatz = $aktiv > 0
     ? $aktiv . ' aktive Störung' . ($aktiv === 1 ? '' : 'en') . ' auf der Nordbahn-Strecke Hamburg – Elmshorn – Itzehoe/Wrist.'
@@ -143,6 +148,7 @@ $jsonLd = [
 <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <?= nb_theme_head() ?>
+<?= nb_abfahrten_vorab_head($root, $heimat, $abfVorabJson !== false ? $heimat : '') ?>
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bahn-Pinneberg.de">
@@ -279,6 +285,9 @@ $jsonLd = [
 <?php $current = 'lage'; require __DIR__ . '/../inc/footer.php'; ?>
 
 <script id="nordbahn-data" type="application/json"><?= $json ?></script>
+<?php if ($abfVorabJson !== false): ?>
+<script id="abfahrten-vorab" type="application/json"><?= $abfVorabJson ?></script>
+<?php endif; ?>
 <?php if (nordbahn_pendler_an()): ?>
 <script src="<?= $root ?>assets/js/pendler.js?v=<?= $assetVersion ?>" defer></script>
 <?php endif; ?>

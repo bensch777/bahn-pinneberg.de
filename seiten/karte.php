@@ -24,7 +24,7 @@ nb_send_security_headers(['img-src' => 'https://tile.openstreetmap.org']);
 define('SITE_URL', nordbahn_site_url());
 $root = '../';
 $leafletVersion = '1.9.4';
-$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'), (int) @filemtime(__DIR__ . '/../assets/js/karte.js'));
+$assetVersion = nb_asset_version();
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 $strecke = ka_strecke();

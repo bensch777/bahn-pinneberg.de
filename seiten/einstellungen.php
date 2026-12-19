@@ -16,7 +16,7 @@ nb_send_security_headers();
 
 define('SITE_URL', nordbahn_site_url());
 $root = '../';
-$assetVersion = max((int) @filemtime(__DIR__ . '/../assets/js/dashboard.js'), (int) @filemtime(__DIR__ . '/../assets/css/dashboard.css'));
+$assetVersion = nb_asset_version();
 $heimat = NORDBAHN_HEIMAT_DEFAULT;
 $name = NORDBAHN_BAHNHOEFE[$heimat]['name'];
 
