@@ -48,7 +48,7 @@ $data = nb_wichtig_markieren(nordbahn_dataset());
 // JSON_HEX_TAG sorgt dafuer, dass ein "</script>" in einem Meldungstext den
 // Skriptblock nicht beenden kann.
 $json = json_encode(
-    $data,
+    nb_daten_start($data), // nur, was dashboard.js liest; $data bleibt fuer das HTML komplett
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
 );
 if ($json === false) {
@@ -203,7 +203,7 @@ $jsonLd = [
 		<p class="status-rest" id="status-rest"<?= $kompakt['rest'] === '' ? ' hidden' : '' ?>><?= nb_e($kompakt['rest']) ?></p>
 	</section>
 
-	<section id="abfahrten" class="section section--route" aria-labelledby="abfahrten-h" data-root="<?= $root ?>" data-endpoint="<?= $root ?>api/abfahrten" data-data-endpoint="<?= $root ?>api/data" data-heimat-default="<?= $heimat ?>" data-bahnhoefe="<?= nb_e(nb_route_bahnhoefe()) ?>"<?php if ($gfAktiv): ?> data-regio-endpoint="<?= $root ?>api/regio" data-regio-bahnhoefe="<?= implode(' ', array_keys(GF_REGIO_HEIMAT)) ?>"<?php endif; ?>>
+	<section id="abfahrten" class="section section--route" aria-labelledby="abfahrten-h" data-root="<?= $root ?>" data-endpoint="<?= $root ?>api/abfahrten" data-data-endpoint="<?= $root ?>api/data?fuer=start" data-heimat-default="<?= $heimat ?>" data-bahnhoefe="<?= nb_e(nb_route_bahnhoefe()) ?>"<?php if ($gfAktiv): ?> data-regio-endpoint="<?= $root ?>api/regio" data-regio-bahnhoefe="<?= implode(' ', array_keys(GF_REGIO_HEIMAT)) ?>"<?php endif; ?>>
 		<div class="section__head">
 			<h2 id="abfahrten-h" class="section__title">N&auml;chste Z&uuml;ge</h2>
 			<div class="section__tools">

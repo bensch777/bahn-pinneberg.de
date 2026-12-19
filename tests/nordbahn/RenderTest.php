@@ -938,3 +938,22 @@ function test_asset_version_umfasst_alle_scripts()
     }
     t_assert(nb_asset_version() >= $max, 'Versionsstempel aendert sich mit jedem Script (Scripts bleiben ein Jahr im Cache)');
 }
+
+function test_daten_start_nur_was_die_startseite_liest()
+{
+    $now = strtotime('2026-12-19 09:00:00');
+    $data = [
+        'received_at' => '2026-12-19T08:58:00+01:00', 'stoerungen' => [['key' => 'X']], 'sonderfahrplaene' => [['id' => 's']], 'eilmeldungen_live' => [['id' => 'l']],
+        'stoerungen_verlauf' => [['key' => 'alt']], 'eilmeldungen_log' => [['id' => 'log']],
+        'eilmeldungen' => [
+            ['id' => 'neu', 'seen_at' => '2026-12-18T10:00:00+01:00'],
+            ['id' => 'alt', 'seen_at' => '2026-11-01T10:00:00+01:00'],
+        ],
+    ];
+    $s = nb_daten_start($data, 7, $now);
+    t_eq(['neu'], array_column($s['eilmeldungen'], 'id'), 'nur Eilmeldungen der letzten 7 Tage');
+    t_eq(false, isset($s['stoerungen_verlauf']) || isset($s['eilmeldungen_log']), 'Verlauf und Log fehlen');
+    t_eq([$data['stoerungen'], $data['sonderfahrplaene'], $data['eilmeldungen_live'], $data['received_at']], [$s['stoerungen'], $s['sonderfahrplaene'], $s['eilmeldungen_live'], $s['received_at']], 'der Rest bleibt');
+    $nurAlt = nb_daten_start(['eilmeldungen' => [$data['eilmeldungen'][1]]] + $data, 7, $now);
+    t_eq(['alt'], array_column($nurAlt['eilmeldungen'], 'id'), 'die neueste bleibt immer, auch wenn sie alt ist');
+}

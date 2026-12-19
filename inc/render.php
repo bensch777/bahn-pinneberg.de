@@ -1219,6 +1219,40 @@ function nb_richtung_jetzt($now = null)
 }
 
 /**
+ * Schlanke Fassung der Daten fuer die Startseite (eingebettet und api/data?fuer=start):
+ * dashboard.js liest nur Stoerungen, Sonderfahrplaene, Quellen, Zeitstempel und die
+ * Eilmeldungen (die neueste und die akuten). Verlauf und Eilmeldungs-Log brauchen nur
+ * /aktuell/ und die Detailseiten, sie waren rund drei Viertel des HTML. Eilmeldungen
+ * bleiben, wenn sie hoechstens $tage Tage alt sind, die neueste immer.
+ */
+function nb_daten_start(array $data, $tage = 7, $now = null)
+{
+    $grenze = ($now ?? time()) - $tage * 86400;
+    $eil = [];
+    $neueste = null;
+    foreach ($data['eilmeldungen'] ?? [] as $i => $e) {
+        $t = is_array($e) ? strtotime((string) ($e['seen_at'] ?? '')) : false;
+        if ($t === false) {
+            continue;
+        }
+        if ($neueste === null || $t > $neueste[0]) {
+            $neueste = [$t, $i];
+        }
+        if ($t >= $grenze) {
+            $eil[$i] = $e;
+        }
+    }
+    if ($neueste !== null) {
+        $eil[$neueste[1]] = $data['eilmeldungen'][$neueste[1]];
+    }
+    ksort($eil);
+    $data['eilmeldungen'] = array_values($eil);
+    unset($data['stoerungen_verlauf'], $data['eilmeldungen_log']);
+
+    return $data;
+}
+
+/**
  * Versionsstempel fuer Scripts und Stylesheet: der juengste Stand aller Dateien unter
  * assets/js und assets/css. Die Dateien duerfen ein Jahr im Browser-Cache bleiben
  * (.htaccess), deshalb muss sich die Adresse bei jeder Aenderung an irgendeiner davon
