@@ -12,7 +12,7 @@
  * Quelle ist das Zuglog (inc/zuglog.php). Die Rueckrichtung kommt von den
  * Hamburger Tafeln und gilt fuer alle Bahnhoefe, die der Zug erreicht; die
  * Hinrichtung kennt die Seite nur fuer Bahnhoefe, die abgefragt werden
- * (Prisdorf durchgehend, andere, solange jemand sie offen hat oder dort einen
+ * (Pinneberg durchgehend, andere, solange jemand sie offen hat oder dort einen
  * Zug gemerkt hat). Je Bahnhof FP_TTL Sekunden gecacht.
  */
 

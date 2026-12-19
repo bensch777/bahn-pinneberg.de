@@ -371,7 +371,7 @@
 	/** Bahnhof, der im Verlauf hervorgehoben wird: aus dem Link, sonst der Heimatbahnhof der Startseite. */
 	function heimat() {
 		if (geteilt && geteilt.halt) return geteilt.halt;
-		try { return localStorage.getItem('nordbahn.heimat') || 'APD'; } catch (e) { return 'APD'; }
+		try { return localStorage.getItem('nordbahn.heimat') || 'AP'; } catch (e) { return 'AP'; }
 	}
 
 	function sortZeit(z) {

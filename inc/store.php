@@ -49,7 +49,7 @@ const NORDBAHN_BAHNHOEFE = [
     'ADH'  => ['name' => 'Dauenhof',      'ast' => 'wrist'],
     'AWST' => ['name' => 'Wrist',         'ast' => 'wrist'],
 ];
-const NORDBAHN_HEIMAT_DEFAULT = 'APD';
+const NORDBAHN_HEIMAT_DEFAULT = 'AP'; // bis 2026-12-19 Prisdorf (APD), siehe nb_abfahrten_vorab_head
 
 /**
  * Liest config.php aus dem Web-Root. Fehlt sie, bleibt die Liste leer. Der

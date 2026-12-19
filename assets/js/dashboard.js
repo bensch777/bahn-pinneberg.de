@@ -1493,12 +1493,12 @@
 	var ROUTE_KEY = 'nordbahn.route';       // spontane Strecke { l, o, tag }, gilt bis Tagesende
 	var HAMBURG_KEY = 'nordbahn.hamburg';   // Hamburger Ende fuer den Heimatbahnhof: HH, AH, ADF oder AA
 	// Mein Bahnhof: Push, Meine Zuege, Statistik. Die Tafel kann davon abweichen (tafelState).
-	var heimatState = { id: 'APD', name: 'Prisdorf', ast: 'stamm' };
+	var heimatState = { id: 'AP', name: 'Pinneberg', ast: 'stamm' };
 	// Bahnhof der Strecke, dessen Abfahrten die Tafel zeigt (l der Strecke)
-	var tafelState = { id: 'APD', name: 'Prisdorf', ast: 'stamm' };
+	var tafelState = { id: 'AP', name: 'Pinneberg', ast: 'stamm' };
 	// Strecke: l ist ein Bahnhof der Nordbahn, o das andere Ende (Hamburg oder ein zweiter
 	// Bahnhof). Die Richtung (richtungState) sagt, ob es von l nach o (hin) oder zurueck geht.
-	var routeState = { l: 'APD', o: 'HH' };
+	var routeState = { l: 'AP', o: 'HH' };
 	var HAMBURG = {
 		HH: { name: 'Hamburg', teile: 'Hbf · Dammtor · Altona', liste: 'Alle Hamburger Bahnhöfe' },
 		AH: { name: 'Hamburg Hbf', kurz: 'Hbf', liste: 'nur Hamburg Hbf' },
@@ -1574,9 +1574,9 @@
 		if (select && !bahnhofListe.length) {
 			bahnhofListe = Array.prototype.map.call(select.options, function (o) { return { id: o.value, name: o.textContent, ast: o.getAttribute('data-ast') || 'stamm' }; });
 		}
-		var wanted = (section && section.getAttribute('data-heimat-default')) || (select && select.getAttribute('data-heimat-default')) || 'APD';
-		wanted = speicherLesen(HEIMAT_KEY) || wanted;
-		if (!bahnhofInfo(wanted)) wanted = 'APD';
+		var vorgabe = (section && section.getAttribute('data-heimat-default')) || (select && select.getAttribute('data-heimat-default')) || 'AP';
+		var wanted = speicherLesen(HEIMAT_KEY) || vorgabe;
+		if (!bahnhofInfo(wanted)) wanted = vorgabe;
 		heimatSetzen(wanted);
 		if (select) {
 			select.value = wanted;

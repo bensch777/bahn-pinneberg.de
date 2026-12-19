@@ -5,7 +5,7 @@
  *
  * URL: /api/abfahrten?bhf=APD
  *      bhf ist die ID des Heimatbahnhofs aus NORDBAHN_BAHNHOEFE (store.php),
- *      ohne Angabe Prisdorf.
+ *      ohne Angabe Pinneberg.
  *      /api/abfahrten?bhf=AP&nach=AEL: Strecke zwischen zwei Bahnhoefen, hin von bhf
  *      nach nach, rueck zurueck (abf_strecke_build).
  *
