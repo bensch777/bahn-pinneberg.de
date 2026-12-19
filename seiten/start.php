@@ -148,7 +148,7 @@ $jsonLd = [
 <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <?= nb_theme_head() ?>
-<?= nb_abfahrten_vorab_head($root, $heimat, $abfVorabJson !== false ? $heimat : '') ?>
+<?= nb_abfahrten_vorab_head($root, $heimat, $abfVorabJson !== false ? $heimat : '', $gfAktiv ? array_keys(GF_REGIO_HEIMAT) : []) ?>
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bahn-Pinneberg.de">
